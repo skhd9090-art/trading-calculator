@@ -21,16 +21,12 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Build both calculator routes
-        run: |
-          site="$RUNNER_TEMP/positionlab-site"
-          mkdir -p "$site"
-          cp index.html mobile-preview.html app.js style.css sw.js manifest.json icon-*.png icon-*.svg "$site/"
-          npm run build -- --outDir "$site/beta"
+      - name: Build the offline site
+        run: npm run build:site
       - uses: actions/upload-pages-artifact@v5
         if: github.ref == 'refs/heads/main'
         with:
-          path: ${{ runner.temp }}/positionlab-site
+          path: dist
 
   deploy:
     if: github.ref == 'refs/heads/main'

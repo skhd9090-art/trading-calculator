@@ -43,6 +43,83 @@ let stopLossState = {
   isFetchingPrice: false
 };
 
+const drafts = { position: state, risk: riskState, stoploss: stopLossState };
+const draftKey = 'positionlab_calculator_draft';
+const quoteRequests = new WeakMap();
+const numericDraftFields = ["entryPrice", "stopLoss", "takeProfit", "riskAmount", "positionSize"];
+const sources = ['Binance Futures', 'Binance Spot', 'MEXC Futures', 'MEXC Spot'];
+
+function normalizeToken(value) {
+  return value.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+function restoreDrafts() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(draftKey));
+    if (!saved) return;
+    if (Object.hasOwn(drafts, saved.activeTab)) activeTab = saved.activeTab;
+
+    for (const [tab, draft] of Object.entries(drafts)) {
+      const previous = saved.drafts?.[tab];
+      if (!previous) continue;
+      if (typeof previous.token === "string") draft.token = normalizeToken(previous.token);
+      for (const field of numericDraftFields) {
+        const value = previous[field];
+        if (Object.hasOwn(draft, field) && (typeof value === "string" || typeof value === "number") &&
+            value !== "" && Number.isFinite(Number(value))) {
+          draft[field] = String(value);
+        }
+      }
+      if (["long", "short"].includes(previous.side)) draft.side = previous.side;
+      if (["market", "limit"].includes(previous.priceMode)) draft.priceMode = previous.priceMode;
+      if (["usdt", "units"].includes(previous.positionSizeMode)) draft.positionSizeMode = previous.positionSizeMode;
+      if (["usdt", "inr"].includes(previous.positionSizeCurrency)) draft.positionSizeCurrency = previous.positionSizeCurrency;
+
+      if (draft.priceMode === "market" && draft.entryPrice &&
+          Number.isFinite(previous.quotedAt) && sources.includes(previous.priceSource)) {
+        draft.quotedAt = previous.quotedAt;
+        draft.priceSource = previous.priceSource;
+      } else if (draft.priceMode === "market") {
+        draft.entryPrice = "";
+      }
+    }
+  } catch {
+    // Use a fresh draft if the device cannot read storage.
+  }
+}
+
+function saveDrafts() {
+  try {
+    localStorage.setItem(draftKey, JSON.stringify({ activeTab, drafts }));
+  } catch {
+    // The current calculator session remains usable without storage.
+  }
+}
+
+restoreDrafts();
+for (const event of ["input", "change", "click"]) {
+  content.addEventListener(event, saveDrafts);
+}
+window.addEventListener("pagehide", saveDrafts);
+window.addEventListener("online", () => {
+  const draft = drafts[activeTab];
+  if (draft.priceMode === "market" && draft.token && !draft.isFetchingPrice) {
+    fetchQuote(activeTab);
+  }
+});
+
+function marketPriceNote(draft) {
+  if (draft.priceMode !== "market") return "";
+  if (draft.quotedAt && draft.entryPrice) {
+    const time = new Date(draft.quotedAt).toLocaleString();
+    return '<p class="input-meta">Last quote received ' + time + '</p>';
+  }
+  if (draft.priceUnavailable || navigator.onLine === false) {
+    return '<p class="input-meta">Market quote unavailable. Choose Limit / Manual Price to enter a price.</p>';
+  }
+  return "";
+}
+
 let tokenCache = {
   tokens: [
     "BTC", "ETH", "BNB", "SOL", "XRP", "ADA", "DOGE", "AVAX", "LINK", "MATIC",
@@ -103,6 +180,7 @@ function formatPrice(num) {
 }
 
 tabs.forEach(function (tab) {
+  tab.classList.toggle("active", tab.dataset.tab === activeTab);
   tab.addEventListener("click", function () {
     tabs.forEach(function (t) {
       t.classList.remove("active");
@@ -110,6 +188,7 @@ tabs.forEach(function (tab) {
     tab.classList.add("active");
     activeTab = tab.dataset.tab;
     render();
+    saveDrafts();
   });
 });
 
@@ -153,13 +232,14 @@ function renderPositionSize() {
       '</label>' +
       '<label>' +
         '<input type="radio" name="priceMode" value="limit" ' + (state.priceMode === "limit" ? "checked" : "") + ' />' +
-        ' Limit Price' +
+        ' Limit / Manual Price' +
       '</label>' +
     '</div>' +
     '<label>Entry Price</label>' +
     '<input id="entryPrice" type="number" step="any" ' +
     (state.priceMode === "market" ? 'disabled value="' + (state.entryPrice || "") + '"' : 'value="' + (state.entryPrice || "") + '" placeholder="Enter limit price"') +
     ' />' +
+    marketPriceNote(state) +
     '<label>Stop Loss Price</label>' +
     '<input id="stopLoss" type="number" step="any" value="' + (state.stopLoss || "") + '" placeholder="Enter stop loss price" />' +
     '<div id="slMeta" class="input-meta"></div>' +
@@ -289,14 +369,14 @@ function bindPositionEvents() {
           fetchMarketPrice();
         }
       } else {
-        state.entryPrice = "";
-        state.priceSource = null;
+        resetMarketPrice(state);
         renderPositionSize();
       }
     });
   });
 
-  if (state.priceMode === "market" && state.token && !state.entryPrice && !state.isFetchingPrice) {
+  if (state.priceMode === "market" && state.token && !state.entryPrice &&
+      !state.isFetchingPrice && !state.priceUnavailable && navigator.onLine !== false) {
     fetchMarketPrice();
   }
 }
@@ -331,13 +411,14 @@ function renderRiskCalculator() {
       '</label>' +
       '<label>' +
         '<input type="radio" name="riskPriceMode" value="limit" ' + (riskState.priceMode === "limit" ? "checked" : "") + ' />' +
-        ' Limit Price' +
+        ' Limit / Manual Price' +
       '</label>' +
     '</div>' +
     '<label>Entry Price</label>' +
     '<input id="riskEntryPrice" type="number" step="any" ' +
     (riskState.priceMode === "market" ? 'disabled value="' + (riskState.entryPrice || "") + '"' : 'value="' + (riskState.entryPrice || "") + '" placeholder="Enter entry price"') +
     ' />' +
+    marketPriceNote(riskState) +
     '<label>Stop Loss Price</label>' +
     '<input id="riskStopLoss" type="number" step="any" value="' + (riskState.stopLoss || "") + '" placeholder="Enter stop loss price" />' +
     '<div id="riskSlMeta" class="input-meta"></div>' +
@@ -513,8 +594,7 @@ function bindRiskEvents() {
           fetchRiskMarketPrice();
         }
       } else {
-        riskState.entryPrice = "";
-        riskState.priceSource = null;
+        resetMarketPrice(riskState);
         renderRiskCalculator();
       }
     });
@@ -527,32 +607,14 @@ function bindRiskEvents() {
     });
   });
 
-  if (riskState.priceMode === "market" && riskState.token && !riskState.entryPrice && !riskState.isFetchingPrice) {
+  if (riskState.priceMode === "market" && riskState.token && !riskState.entryPrice &&
+      !riskState.isFetchingPrice && !riskState.priceUnavailable && navigator.onLine !== false) {
     fetchRiskMarketPrice();
   }
 }
 
 function fetchRiskMarketPrice() {
-  if (!riskState.token) return;
-
-  riskState.isFetchingPrice = true;
-  riskState.entryPrice = "";
-  riskState.priceSource = null;
-  renderRiskCalculator();
-
-  getBestPrice(riskState.token)
-    .then(result => {
-      riskState.entryPrice = result.price;
-      riskState.priceSource = result.exchange + " " + result.market;
-      riskState.isFetchingPrice = false;
-      renderRiskCalculator();
-    })
-    .catch((err) => {
-      riskState.entryPrice = "";
-      riskState.priceSource = "Price unavailable";
-      riskState.isFetchingPrice = false;
-      renderRiskCalculator();
-    });
+  fetchQuote("risk");
 }
 
 function renderStopLossCalculator() {
@@ -585,13 +647,14 @@ function renderStopLossCalculator() {
       '</label>' +
       '<label>' +
         '<input type="radio" name="stopLossPriceMode" value="limit" ' + (stopLossState.priceMode === "limit" ? "checked" : "") + ' />' +
-        ' Limit Price' +
+        ' Limit / Manual Price' +
       '</label>' +
     '</div>' +
     '<label>Entry Price</label>' +
     '<input id="stopLossEntryPrice" type="number" step="any" ' +
     (stopLossState.priceMode === "market" ? 'disabled value="' + (stopLossState.entryPrice || "") + '"' : 'value="' + (stopLossState.entryPrice || "") + '" placeholder="Enter entry price"') +
     ' />' +
+    marketPriceNote(stopLossState) +
     '<label>Risk Amount (USDT)</label>' +
     '<input id="stopLossRiskAmount" type="number" step="any" value="' + (stopLossState.riskAmount || "") + '" placeholder="Enter risk amount" />' +
     '<label>Take Profit Price</label>' +
@@ -766,8 +829,7 @@ function bindStopLossEvents() {
           fetchStopLossMarketPrice();
         }
       } else {
-        stopLossState.entryPrice = "";
-        stopLossState.priceSource = null;
+        resetMarketPrice(stopLossState);
         renderStopLossCalculator();
       }
     });
@@ -780,7 +842,8 @@ function bindStopLossEvents() {
     });
   });
 
-  if (stopLossState.priceMode === "market" && stopLossState.token && !stopLossState.entryPrice && !stopLossState.isFetchingPrice) {
+  if (stopLossState.priceMode === "market" && stopLossState.token && !stopLossState.entryPrice &&
+      !stopLossState.isFetchingPrice && !stopLossState.priceUnavailable && navigator.onLine !== false) {
     fetchStopLossMarketPrice();
   }
 }
@@ -886,26 +949,7 @@ function calculateStopLoss() {
 }
 
 function fetchStopLossMarketPrice() {
-  if (!stopLossState.token) return;
-
-  stopLossState.isFetchingPrice = true;
-  stopLossState.entryPrice = "";
-  stopLossState.priceSource = null;
-  renderStopLossCalculator();
-
-  getBestPrice(stopLossState.token)
-    .then(result => {
-      stopLossState.entryPrice = result.price;
-      stopLossState.priceSource = result.exchange + " " + result.market;
-      stopLossState.isFetchingPrice = false;
-      renderStopLossCalculator();
-    })
-    .catch((err) => {
-      stopLossState.entryPrice = "";
-      stopLossState.priceSource = "Price unavailable";
-      stopLossState.isFetchingPrice = false;
-      renderStopLossCalculator();
-    });
+  fetchQuote("stoploss");
 }
 
 function calculateRisk() {
@@ -1024,27 +1068,57 @@ function calculateRisk() {
   resultDiv.innerHTML = resultHtml;
 }
 
+function resetMarketPrice(draft) {
+  quoteRequests.delete(draft);
+  draft.isFetchingPrice = false;
+  draft.priceUnavailable = false;
+  draft.entryPrice = "";
+  draft.priceSource = null;
+  draft.quotedAt = null;
+}
+
+function setDraftToken(draft, token) {
+  if (draft.token !== token && draft.priceMode === "market") resetMarketPrice(draft);
+  draft.token = token;
+}
+
+async function fetchQuote(tab) {
+  const draft = drafts[tab];
+  if (!draft.token) return;
+  const request = {};
+  quoteRequests.set(draft, request);
+
+  if (navigator.onLine === false) {
+    draft.priceUnavailable = true;
+    if (tab === activeTab) render();
+    return;
+  }
+
+  draft.isFetchingPrice = true;
+  if (tab === activeTab) render();
+
+  try {
+    const result = await getBestPrice(draft.token);
+    if (quoteRequests.get(draft) !== request) return;
+    if (!Number.isFinite(result.price) || result.price <= 0) throw new Error("Invalid market quote");
+    draft.entryPrice = result.price;
+    draft.priceSource = result.exchange + " " + result.market;
+    draft.quotedAt = Date.now();
+    draft.priceUnavailable = false;
+  } catch {
+    if (quoteRequests.get(draft) !== request) return;
+    draft.priceUnavailable = true;
+  } finally {
+    if (quoteRequests.get(draft) === request) {
+      draft.isFetchingPrice = false;
+      saveDrafts();
+      if (tab === activeTab) render();
+    }
+  }
+}
+
 function fetchMarketPrice() {
-  if (!state.token) return;
-
-  state.isFetchingPrice = true;
-  state.entryPrice = "";
-  state.priceSource = null;
-  renderPositionSize();
-
-  getBestPrice(state.token)
-    .then(result => {
-      state.entryPrice = result.price;
-      state.priceSource = result.exchange + " " + result.market;
-      state.isFetchingPrice = false;
-      renderPositionSize();
-    })
-    .catch((err) => {
-      state.entryPrice = "";
-      state.priceSource = "Price unavailable";
-      state.isFetchingPrice = false;
-      renderPositionSize();
-    });
+  fetchQuote("position");
 }
 
 function calculate() {
@@ -1294,18 +1368,16 @@ function handleTokenInput(inputId, suggestionsId, stateType) {
     return;
   }
 
-  let isSelectingFromDropdown = false;
-
   // Input event - update suggestions only, don't fetch price yet
   input.addEventListener("input", function (e) {
-    const value = e.target.value.trim().toUpperCase();
+    const value = normalizeToken(e.target.value);
     
     if (stateType === "position") {
-      state.token = value;
+      setDraftToken(state, value);
     } else if (stateType === "risk") {
-      riskState.token = value;
+      setDraftToken(riskState, value);
     } else if (stateType === "stoploss") {
-      stopLossState.token = value;
+      setDraftToken(stopLossState, value);
     }
 
     // Show suggestions for any input or show popular tokens when empty
@@ -1318,16 +1390,16 @@ function handleTokenInput(inputId, suggestionsId, stateType) {
   // KeyPress event - fetch price when user presses Enter
   input.addEventListener("keypress", function (e) {
     if (e.key === "Enter") {
-      const value = e.target.value.trim().toUpperCase();
+      const value = normalizeToken(e.target.value);
       
       if (stateType === "position" && state.priceMode === "market" && value) {
-        state.token = value;
+        setDraftToken(state, value);
         fetchMarketPrice();
       } else if (stateType === "risk" && riskState.priceMode === "market" && value) {
-        riskState.token = value;
+        setDraftToken(riskState, value);
         fetchRiskMarketPrice();
       } else if (stateType === "stoploss" && stopLossState.priceMode === "market" && value) {
-        stopLossState.token = value;
+        setDraftToken(stopLossState, value);
         fetchStopLossMarketPrice();
       }
       
@@ -1335,27 +1407,17 @@ function handleTokenInput(inputId, suggestionsId, stateType) {
     }
   });
 
-  // Blur event - hide suggestions (but check if we're selecting from dropdown)
   input.addEventListener("blur", function () {
-    // Only hide if we're not actively selecting from dropdown
-    if (!isSelectingFromDropdown) {
-      suggestionsDiv.style.display = "none";
-    }
+    suggestionsDiv.style.display = "none";
   });
 
-  // Focus event - show suggestions
   input.addEventListener("focus", function () {
-    // Only show if we're not in the middle of a dropdown selection
-    if (!isSelectingFromDropdown) {
-      const value = input.value.trim().toUpperCase();
-      updateTokenSuggestions(value, suggestionsId, stateType);
-    }
+    updateTokenSuggestions(normalizeToken(input.value), suggestionsId, stateType);
   });
 
-  // Prevent dropdown items from causing blur
+  // Keep focus until the selected suggestion is applied.
   suggestionsDiv.addEventListener("mousedown", function (e) {
     e.preventDefault();
-    isSelectingFromDropdown = true;
   });
 }
 
@@ -1366,7 +1428,7 @@ function updateTokenSuggestions(searchTerm, suggestionsId, stateType) {
   displaySuggestions(searchTerm, suggestionsDiv, stateType);
   
   // Also fetch and merge with API tokens in background if needed
-  if (tokenCache.isLoading === false && tokenCache.lastFetch === 0) {
+  if (navigator.onLine !== false && !tokenCache.isLoading && tokenCache.lastFetch === 0) {
     fetchAvailableTokens().then(function () {
       // Re-display with merged list
       displaySuggestions(searchTerm, suggestionsDiv, stateType);
@@ -1417,11 +1479,8 @@ function displaySuggestions(searchTerm, suggestionsDiv, stateType) {
       // Hide dropdown immediately
       suggestionsDiv.style.display = "none";
       
-      // Set flag to prevent blur from reopening it
-      isSelectingFromDropdown = true;
-      
       if (stateType === "position") {
-        state.token = selectedToken;
+        setDraftToken(state, selectedToken);
         const tokenInput = document.getElementById("token");
         if (tokenInput) {
           tokenInput.value = selectedToken;
@@ -1433,7 +1492,7 @@ function displaySuggestions(searchTerm, suggestionsDiv, stateType) {
           fetchMarketPrice();
         }
       } else if (stateType === "risk") {
-        riskState.token = selectedToken;
+        setDraftToken(riskState, selectedToken);
         const riskTokenInput = document.getElementById("riskToken");
         if (riskTokenInput) {
           riskTokenInput.value = selectedToken;
@@ -1445,7 +1504,7 @@ function displaySuggestions(searchTerm, suggestionsDiv, stateType) {
           fetchRiskMarketPrice();
         }
       } else if (stateType === "stoploss") {
-        stopLossState.token = selectedToken;
+        setDraftToken(stopLossState, selectedToken);
         const stopLossTokenInput = document.getElementById("stopLossToken");
         if (stopLossTokenInput) {
           stopLossTokenInput.value = selectedToken;
@@ -1458,10 +1517,8 @@ function displaySuggestions(searchTerm, suggestionsDiv, stateType) {
         }
       }
       
-      // Reset flag after a brief delay
-      setTimeout(function () {
-        isSelectingFromDropdown = false;
-      }, 150);
+      saveDrafts();
+
     });
   });
 }

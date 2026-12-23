@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo } from 'react';
 import PositionSetup from './components/PositionSetup.jsx';
 import EntryOrders from './components/EntryOrders.jsx';
 import FillScenario from './components/FillScenario.jsx';
@@ -32,18 +32,12 @@ export default function App() {
   const [activeSetupId, setActiveSetupId] = useState(uiState.activeSetupId);
   const [livePrice, setLivePrice] = useState(null);
   const [saveStatus, setSaveStatus] = useState('Saved locally');
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [savedSetups, setSavedSetups] = useState(() => getSavedSetups());
   const [isParserOpen, setIsParserOpen] = useState(false);
   const [isSetupsOpen, setIsSetupsOpen] = useState(false);
   const [showAssumptions, setShowAssumptions] = useState(false);
   const [notification, setNotification] = useState('');
-
-  // PWA Installation handling
-  const [installPrompt, setInstallPrompt] = useState(null);
-  const [isStandalone, setIsStandalone] = useState(() => {
-    if (typeof window === 'undefined') return false;
-    return window.matchMedia('(display-mode: standalone)').matches || Boolean(window.navigator.standalone);
-  });
 
   const activeSetup = useMemo(
     () => savedSetups.find(s => s.id === activeSetupId) || null,
@@ -56,31 +50,19 @@ export default function App() {
   const [mobileMode, setMobileMode] = useState('tabs'); // 'tabs' | 'continuous'
 
   // Persist active setup and tab across background app switches and browser tab discards
-  useEffect(() => {
+  useLayoutEffect(() => {
     saveUIState({ activeSetupId, mobileTab });
   }, [activeSetupId, mobileTab]);
 
-  // Listen for native PWA installation event on mobile/desktop
   useEffect(() => {
-    const handleBeforeInstall = e => {
-      e.preventDefault();
-      setInstallPrompt(e);
+    const updateConnection = () => setIsOnline(navigator.onLine);
+    window.addEventListener('online', updateConnection);
+    window.addEventListener('offline', updateConnection);
+    return () => {
+      window.removeEventListener('online', updateConnection);
+      window.removeEventListener('offline', updateConnection);
     };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
   }, []);
-
-  const handleInstallClick = async () => {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setInstallPrompt(null);
-      setIsStandalone(true);
-      setNotification('PositionLab installed as standalone PWA!');
-    }
-  };
 
   const refreshSetups = () => {
     setSavedSetups(getSavedSetups());
@@ -88,14 +70,10 @@ export default function App() {
 
 
 
-  // Debounced autosave
-  useEffect(() => {
-    setSaveStatus('Saving…');
-    const timer = setTimeout(() => {
-      const ok = saveDraft(trade);
-      setSaveStatus(ok ? 'Saved locally' : 'Storage error');
-    }, 250);
-    return () => clearTimeout(timer);
+  // Persist each committed edit before a navigation can unload this screen.
+  useLayoutEffect(() => {
+    const ok = saveDraft(trade);
+    setSaveStatus(ok ? 'Saved locally' : 'Storage error');
   }, [trade]);
 
   // Dismiss notification after 5s
@@ -205,7 +183,7 @@ export default function App() {
   // When live price is fetched, if first entry is Market and empty, populate it
   const handlePriceFetched = fetchedData => {
     setLivePrice(fetchedData);
-    if (fetchedData && fetchedData.price) {
+    if (fetchedData?.price && !fetchedData.cached) {
       setTrade(prev => {
         const first = prev.entries[0];
         if (first && first.type === 'market' && (!first.price || first.price === '')) {
@@ -383,26 +361,18 @@ export default function App() {
           </div>
 
           <div className="header-nav-actions">
-            {installPrompt && !isStandalone && (
-              <button
-                type="button"
-                className="btn-action-install"
-                onClick={handleInstallClick}
-                title="Install PositionLab to your phone so it stays open across app switching"
-              >
-                📲 <span className="btn-label-text">Install App</span>
-              </button>
-            )}
             <button
               type="button"
               className="btn-action-primary"
-              onClick={() => setIsParserOpen(true)}
+              onClick={() => isOnline ? setIsParserOpen(true) : setNotification('Signal parsing requires an internet connection.')}
+              aria-label="Parse Signal"
             >
               🤖 <span className="btn-label-text">Parse Signal</span>
             </button>
             <button
               type="button"
               className="btn-action-outline"
+              aria-label="Saved setups"
               onClick={() => {
                 refreshSetups();
                 setIsSetupsOpen(true);
@@ -410,14 +380,11 @@ export default function App() {
             >
               📁 <span className="btn-label-text">Setups ({savedSetups.length})</span>
             </button>
-            <a href="../" className="btn-action-nav" title="Switch to Classic Single-Entry Calculator">
-              ← <span className="btn-label-text">Classic App</span>
-            </a>
           </div>
         </div>
 
         {notification && (
-          <div className="top-notification-banner">
+          <div className="top-notification-banner" role="status">
             <span>{notification}</span>
             <button type="button" onClick={() => setNotification('')}>✕</button>
           </div>
@@ -726,8 +693,6 @@ export default function App() {
       <footer className="app-footer">
         <p>Private Trading Tool • Gross estimates exclude exchange fees, funding &amp; slippage • No trades are placed</p>
         <div className="footer-links">
-          <a href="../">Classic Single-Entry Calculators</a>
-          <span>•</span>
           <a href="https://github.com/skhd9090-art/trading-calculator" target="_blank" rel="noopener noreferrer">
             GitHub Repository ↗
           </a>

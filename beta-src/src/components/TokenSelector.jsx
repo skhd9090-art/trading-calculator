@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { fetchAvailableTokens, getBestPrice, getTradingViewUrl, POPULAR_TOKENS, formatSmartPrice } from '../services/market-data.js';
+import { fetchAvailableTokens, getBestPrice, getTradingViewUrl, POPULAR_TOKENS } from '../services/market-data.js';
 
 export default function TokenSelector({ symbol, onSelectSymbol, onPriceFetched }) {
   const [tokens, setTokens] = useState(POPULAR_TOKENS);
@@ -8,6 +8,7 @@ export default function TokenSelector({ symbol, onSelectSymbol, onPriceFetched }
   const [isFetchingPrice, setIsFetchingPrice] = useState(false);
   const [priceData, setPriceData] = useState(null);
   const wrapperRef = useRef(null);
+  const latestRequest = useRef(0);
 
   // Load tokens from cache or APIs
   useEffect(() => {
@@ -16,12 +17,17 @@ export default function TokenSelector({ symbol, onSelectSymbol, onPriceFetched }
     });
   }, []);
 
-  // Sync internal search state with external symbol prop
+  // Keep the visible quote tied to the currently selected symbol.
   useEffect(() => {
     setSearch(symbol || '');
+    setPriceData(null);
+    onPriceFetched?.(null);
     if (symbol) {
       fetchPrice(symbol);
+    } else {
+      setIsFetchingPrice(false);
     }
+    return () => { latestRequest.current += 1; };
   }, [symbol]);
 
   // Click outside listener to close dropdown
@@ -37,23 +43,24 @@ export default function TokenSelector({ symbol, onSelectSymbol, onPriceFetched }
 
   const fetchPrice = async tokenSymbol => {
     if (!tokenSymbol) return;
+    const request = ++latestRequest.current;
     setIsFetchingPrice(true);
     try {
       const data = await getBestPrice(tokenSymbol);
-      setPriceData(data);
-      if (data && onPriceFetched) {
-        onPriceFetched(data);
+      if (request === latestRequest.current) {
+        setPriceData(data);
+        onPriceFetched?.(data);
       }
     } finally {
-      setIsFetchingPrice(false);
+      if (request === latestRequest.current) setIsFetchingPrice(false);
     }
   };
 
   const handleSelect = token => {
     setSearch(token);
     setIsOpen(false);
-    onSelectSymbol(token);
-    fetchPrice(token);
+    if (token === symbol) fetchPrice(token);
+    else onSelectSymbol(token);
   };
 
   const handleInputChange = e => {
@@ -113,11 +120,14 @@ export default function TokenSelector({ symbol, onSelectSymbol, onPriceFetched }
           <span className="live-price-fetching">Fetching live market price…</span>
         ) : priceData ? (
           <span className="live-price-tag">
-            Live: <strong>${priceData.formatted}</strong>
-            <small>({priceData.exchange} {priceData.market})</small>
+            {priceData.cached ? 'Last quote' : 'Market quote'}: <strong>${priceData.formatted}</strong>
+            <small>
+              ({priceData.exchange} {priceData.market}
+              {priceData.cached && ` · received ${new Date(priceData.quotedAt).toLocaleString()}`})
+            </small>
           </span>
         ) : (
-          <span className="live-price-hint">Select or type token to fetch live price</span>
+          <span className="live-price-hint">Market quote unavailable. Enter an entry price manually.</span>
         )}
 
         {tvUrl && symbol && (

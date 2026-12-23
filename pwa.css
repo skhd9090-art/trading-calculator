@@ -1,0 +1,136 @@
+:root {
+  --pwa-nav-height: 58px;
+  --pwa-bottom: calc(var(--pwa-nav-height) + env(safe-area-inset-bottom, 0px));
+  scroll-padding-bottom: calc(var(--pwa-bottom) + 12px);
+}
+
+body[data-pwa-view] {
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: var(--pwa-bottom);
+}
+
+.pwa-nav {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 950;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  min-height: var(--pwa-bottom);
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid #dbe4f0;
+  background: #fff;
+  box-shadow: 0 -4px 20px rgb(15 23 42 / 8%);
+}
+
+.pwa-nav a,
+.pwa-nav button {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  max-width: 172px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #475569;
+  text-decoration: none;
+  font: 650 13px/1.15 system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pwa-nav a[aria-current="page"] {
+  color: #1745b4;
+  background: #e8efff;
+}
+
+.pwa-nav :focus-visible,
+.pwa-settings :focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.pwa-settings {
+  position: fixed;
+  inset: 0;
+  width: min(380px, calc(100% - 32px));
+  box-sizing: border-box;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 20px;
+  border: 1px solid #dbe4f0;
+  border-radius: 16px;
+  background: #fff;
+  color: #0f172a;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+
+.pwa-settings::backdrop { background: rgb(15 23 42 / 48%); }
+
+.pwa-settings h2 {
+  margin: 0 0 16px;
+  color: inherit;
+  font-size: 20px;
+}
+
+.pwa-settings label {
+  display: block;
+  margin: 0 0 6px;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+.pwa-settings select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+
+.pwa-settings p {
+  margin: 12px 0;
+  color: #475569;
+  font-size: 13px;
+}
+
+.pwa-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.pwa-settings-actions button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #2156cd;
+  color: #fff;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  [data-pwa-view] :is(input[type="text"], input[type="number"], textarea) {
+    font-size: 16px;
+  }
+
+  html:has(body[data-pwa-view="positionlab"]) {
+    scroll-padding-bottom: calc(var(--pwa-bottom) + 74px);
+  }
+
+  .pwa-keyboard-open .pwa-nav,
+  .pwa-keyboard-open .mobile-sticky-hud {
+    visibility: hidden;
+  }
+}

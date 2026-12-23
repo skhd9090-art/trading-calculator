@@ -10,6 +10,7 @@ export const POPULAR_TOKENS = [
 ];
 
 const CACHE_KEY = 'tc_token_cache_v1';
+const LAST_QUOTES_KEY = 'positionlab_last_quotes';
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
 export async function fetchAvailableTokens() {
@@ -24,6 +25,8 @@ export async function fetchAvailableTokens() {
   } catch (e) {
     // Ignore storage errors
   }
+
+  if (navigator.onLine === false) return POPULAR_TOKENS;
 
   const tokenSet = new Set(POPULAR_TOKENS);
 
@@ -87,10 +90,37 @@ export function formatSmartPrice(num) {
   return val.toLocaleString('en-US', { maximumFractionDigits: 2 });
 }
 
+function readQuotes() {
+  try {
+    const quotes = JSON.parse(localStorage.getItem(LAST_QUOTES_KEY));
+    return Array.isArray(quotes) ? quotes : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function getBestPrice(token) {
-  if (!token || typeof token !== 'string') return null;
+  if (typeof token !== 'string') return null;
   const cleanToken = token.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (!cleanToken) return null;
+
+  const quote = navigator.onLine === false ? null : await fetchBestPrice(cleanToken);
+  if (!quote || !Number.isFinite(quote.price) || quote.price <= 0) {
+    const lastQuote = readQuotes().find(item => item?.token === cleanToken);
+    return lastQuote ? { ...lastQuote, cached: true } : null;
+  }
+
+  const received = { ...quote, token: cleanToken, quotedAt: Date.now() };
+  try {
+    const quotes = readQuotes().filter(item => item?.token !== cleanToken).slice(0, 29);
+    localStorage.setItem(LAST_QUOTES_KEY, JSON.stringify([received, ...quotes]));
+  } catch {
+    // The latest quote still works when storage is unavailable.
+  }
+  return received;
+}
+
+async function fetchBestPrice(cleanToken) {
   const symbol = cleanToken + 'USDT';
 
   // 1. Binance Futures

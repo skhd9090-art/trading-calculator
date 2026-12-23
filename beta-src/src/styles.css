@@ -1943,7 +1943,7 @@ body {
 @media (max-width: 767px) {
   /* Container & Top Brand Bar */
   .beta-app-container {
-    padding: 8px 10px 85px !important;
+    padding: 8px 10px 72px !important;
   }
   .app-top-header {
     margin-bottom: 6px !important;
@@ -2122,12 +2122,36 @@ body {
     gap: 6px !important;
   }
 
+  .quick-setups-left {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    flex: 1 1 0;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .active-setup-indicator {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  .active-setup-pill {
+    max-width: 100%;
+  }
+
+  .active-setup-pill strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .quick-setups-title {
     font-size: 11px !important;
     font-weight: 600 !important;
   }
 
   .quick-setup-select {
+    width: 100%;
+    min-width: 0;
     padding: 3px 6px !important;
     font-size: 11px !important;
     height: 28px !important;
@@ -2559,7 +2583,7 @@ body {
   /* Sticky Live HUD (Thumb Zone) */
   .mobile-sticky-hud {
     position: fixed;
-    bottom: 0;
+    bottom: var(--pwa-bottom);
     left: 0;
     right: 0;
     z-index: 900;
@@ -2569,7 +2593,6 @@ body {
     color: white;
     border-top: 1px solid rgba(255, 255, 255, 0.12);
     box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.25);
-    padding-bottom: env(safe-area-inset-bottom, 6px);
     transition: all 0.25s ease;
   }
 
@@ -2638,7 +2661,7 @@ body {
     padding: 12px 14px;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
     background: rgba(15, 23, 42, 0.98);
-    max-height: 60vh;
+    max-height: min(60vh, calc(100dvh - var(--pwa-bottom) - 56px));
     overflow-y: auto;
     animation: drawerSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   }

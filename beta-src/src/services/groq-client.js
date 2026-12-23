@@ -214,6 +214,9 @@ RULES:
 }`;
 
 export async function parseSignalWithGroq({ signalText, apiKey, model }) {
+  if (navigator.onLine === false) {
+    return { success: false, error: 'Signal parsing requires an internet connection.' };
+  }
   const key = apiKey || getStoredApiKey();
   if (!key) {
     return { success: false, error: 'Groq API Key is required. Please enter your API key.' };

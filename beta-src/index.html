@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="description" content="PositionLab — Multi-Entry Crypto Position Sizing, Fill Simulator & AI Parser" />
   
   <!-- PWA & Mobile Standalone App Metadata -->
@@ -13,7 +13,6 @@
   <meta name="apple-mobile-web-app-title" content="PositionLab" />
   <meta name="application-name" content="PositionLab" />
 
-  <link rel="manifest" href="./manifest.json?v=positionlab-v13" />
   <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="./icon-192.svg" />
   <link rel="apple-touch-icon" href="./icon-192.png" />
@@ -21,33 +20,8 @@
   <link rel="apple-touch-icon" sizes="512x512" href="./icon-512.png" />
 
   <title>PositionLab | Multi-Entry Trade & Fill Simulator</title>
-  <script>
-    // Clear out any old legacy caches to prevent stale script serving
-    if ('caches' in window) {
-      caches.keys().then(keys => {
-        keys.forEach(k => {
-          if (k !== 'positionlab-v13') {
-            caches.delete(k);
-          }
-        });
-      });
-    }
-
-    // Register service worker for standalone PWA capability & instant offline caching
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('../sw.js', { scope: '../' })
-          .then(reg => {
-            console.log('[SW] PWA Service Worker registered with scope:', reg.scope);
-          })
-          .catch(err => {
-            navigator.serviceWorker.register('../sw.js').catch(e => console.warn('[SW] Register fallback:', e));
-          });
-      });
-    }
-  </script>
 </head>
-<body>
+<body data-pwa-view="positionlab">
   <div id="root"></div>
   <script type="module" src="./src/main.jsx"></script>
 </body>

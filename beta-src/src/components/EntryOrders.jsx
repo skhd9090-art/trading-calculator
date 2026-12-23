@@ -328,10 +328,10 @@ export default function EntryOrders({
                       <button
                         type="button"
                         className="btn-tiny"
-                        title="Use current live price"
+                        title={livePrice.cached ? `Quote received ${new Date(livePrice.quotedAt).toLocaleString()}` : 'Use current market quote'}
                         onClick={() => handleUseLivePrice(entry.id)}
                       >
-                        Use Live
+                        {livePrice.cached ? 'Use Last Quote' : 'Use Live'}
                       </button>
                     )}
                   </div>
