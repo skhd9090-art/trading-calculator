@@ -29,3 +29,7 @@ The endpoint receives a GET request with a comma-separated `symbols` query param
 Set `feed` to `live`, `delayed`, or `end-of-day`. `delayMinutes` applies to delayed feeds. `session` can be `open`, `closed`, `extended`, or `continuous`. Supply percentage change versus the prior close for equities and indices, versus the prior settlement for futures, and over 24 hours for crypto. Set `changePercent` to null when unavailable. The values above are sample data.
 
 Native quotes refresh once a minute while the tab is visible. The Screener preserves the latest valid quote per symbol and labels saved quotes during service errors or offline use.
+
+## US equity search
+
+The bundled US equity reference directory uses Nasdaq Trader's publicly available Nasdaq and other-exchange symbol lists. It includes 5,000+ Nasdaq and NYSE common shares and ADS listings, for symbol/name lookup only. Refresh it with `npm run update:screener-symbols`, then build and publish the site again. Indian, index, commodity, and crypto entries remain a curated catalogue.

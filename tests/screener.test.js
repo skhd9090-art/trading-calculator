@@ -22,6 +22,16 @@ test('search resolves duplicate Indian listings and cross-market indices', () =>
   assert.ok(!matchesMarket(instrumentsById.get('NASDAQ:AAPL'), 'indices'));
 });
 
+test('search covers both reported listings and additional Nasdaq and NYSE equities', () => {
+  assert.equal(searchInstruments('PayPal', 'all')[0].id, 'NASDAQ:PYPL');
+  assert.equal(searchInstruments('PayPal Holdings', 'all')[0].id, 'NASDAQ:PYPL');
+  assert.equal(searchInstruments('Anthropic', 'all')[0].id, 'NASDAQ:ANT');
+  assert.equal(searchInstruments('Anthropic PBC', 'all')[0].id, 'NASDAQ:ANT');
+  assert.equal(searchInstruments('ANT', 'us')[0].id, 'NASDAQ:ANT');
+  assert.equal(searchInstruments('CrowdStrike', 'all')[0].id, 'NASDAQ:CRWD');
+  assert.ok(searchInstruments('Berkshire Hathaway', 'us').some(row => row.id.startsWith('NYSE:BRK')));
+});
+
 test('watchlists persist additions and empty lists without reseeding', () => {
   const storage = memoryStorage();
   const watchlists = loadWatchlists(storage);

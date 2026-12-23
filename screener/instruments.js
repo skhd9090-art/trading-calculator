@@ -1,3 +1,5 @@
+import { usListings } from './us-listings.js';
+
 // Catalogue identifiers are stable across watchlist and quote storage.
 const equity = (venue, symbol, name, market, currency, widget) => ({
   id: venue + ':' + symbol, symbol, name, venue, market, currency,
@@ -46,7 +48,8 @@ export const instruments = [
     ['NASDAQ', 'AMZN', 'Amazon'], ['NASDAQ', 'META', 'Meta Platforms'],
     ['NASDAQ', 'TSLA', 'Tesla'], ['NASDAQ', 'AVGO', 'Broadcom'],
     ['NYSE', 'JPM', 'JPMorgan Chase'], ['NASDAQ', 'WMT', 'Walmart'],
-    ['NYSE', 'XOM', 'Exxon Mobil'], ['NYSE', 'V', 'Visa']
+    ['NYSE', 'XOM', 'Exxon Mobil'], ['NYSE', 'V', 'Visa'],
+    ['NASDAQ', 'PYPL', 'PayPal'], ['NASDAQ', 'ANT', 'Anthropic']
   ].map(([venue, symbol, name]) => equity(venue, symbol, name, 'us', 'USD', 'delayed')),
   crypto('BTC', 'Bitcoin'),
   crypto('ETH', 'Ethereum'),
@@ -62,6 +65,13 @@ export const instruments = [
 
 export const instrumentsById = new Map(instruments.map(instrument => [instrument.id, instrument]));
 
+for (const [venue, symbol, name] of usListings) {
+  const instrument = equity(venue, symbol, name, 'us', 'USD', 'delayed');
+  const curated = instrumentsById.get(instrument.id);
+  if (curated) curated.listedName = name;
+  else instrumentsById.set(instrument.id, instrument);
+}
+
 export const starters = {
   personal: ['BSE:SENSEX', 'BSE:RELIANCE', 'NASDAQ:AAPL', 'SP:SPX', 'COINBASE:BTCUSD', 'TVC:GOLD', 'TVC:USOIL'],
   benchmarks: ['NSE:NIFTY', 'BSE:SENSEX', 'SP:SPX', 'NASDAQ:NDX', 'COINBASE:BTCUSD', 'COMEX:GC1!', 'NYMEX:CL1!']
@@ -72,14 +82,27 @@ export function matchesMarket(instrument, market) {
     (market === 'indices' && instrument.kind === 'Index');
 }
 
+function searchableText(value) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
 export function searchInstruments(query, market) {
-  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  return instruments.filter(instrument => {
-    if (!matchesMarket(instrument, market)) return false;
-    const searchable = [instrument.name, instrument.symbol, instrument.id, instrument.kind,
-      instrument.market === 'us' ? 'United States' : instrument.market].join(' ').toLowerCase();
-    return words.every(word => searchable.includes(word));
-  });
+  const normalized = searchableText(query);
+  const words = normalized.split(' ').filter(Boolean);
+  const searchUniverse = words.length ? instrumentsById.values() : instruments;
+  const matches = [];
+  for (const instrument of searchUniverse) {
+    if (!matchesMarket(instrument, market)) continue;
+    const name = searchableText(instrument.name);
+    const symbol = searchableText(instrument.symbol);
+    const terms = searchableText([instrument.name, instrument.listedName, instrument.symbol, instrument.id, instrument.kind,
+      instrument.market === 'us' ? 'United States' : instrument.market].join(' '));
+    if (!words.every(word => terms.includes(word))) continue;
+    const rank = symbol === normalized ? 0 : name === normalized ? 1 :
+      symbol.startsWith(normalized) ? 2 : name.startsWith(normalized) ? 3 : 4;
+    matches.push({ instrument, rank });
+  }
+  return matches.sort((left, right) => left.rank - right.rank).map(({ instrument }) => instrument);
 }
 
 export function symbolUrl(instrument) {

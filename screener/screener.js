@@ -28,11 +28,16 @@ const browse = get('browse');
 const search = get('instrument-search');
 const browseMarket = get('browse-market');
 const feedback = get('browse-feedback');
+const tools = get('watchlist-tools');
+const summary = get('watchlist-summary');
+const searchAll = get('search-all-markets');
+const browseLimit = 30;
 const detail = get('quote-detail');
 const formats = new Map();
 
 let visibleInstruments = [];
 let widgetKey = '';
+summary.hidden = true;
 let selected = null;
 let refreshed = new Set();
 let activeRequest = null;
@@ -42,13 +47,15 @@ let online = navigator.onLine !== false;
 
 watchlist.value = watchlists.active;
 if (endpoint) {
+  get('watch-controls').classList.add('has-sort');
+  summary.hidden = true;
   for (const option of sort.querySelectorAll('[data-direct-quotes]')) {
     option.disabled = false;
     option.hidden = false;
   }
   refreshButton.hidden = false;
 } else {
-  for (const option of sort.querySelectorAll('[data-direct-quotes]')) option.remove();
+  sort.parentElement.hidden = true;
   for (const heading of document.querySelectorAll('[data-native-price]')) heading.hidden = true;
 }
 
@@ -182,6 +189,7 @@ function renderWatchlist() {
     if (button.dataset.watchId === focusId) button.focus({ preventScroll: true });
   });
 
+  get('watchlist-count').textContent = String(visibleInstruments.length);
   empty.hidden = Boolean(visibleInstruments.length);
   empty.textContent = listItems().length
     ? 'No instruments in this market on your watchlist.'
@@ -195,19 +203,25 @@ function renderWidget() {
   const supported = !endpoint && online ? visibleInstruments.filter(instrument => instrument.widget) : [];
   const key = supported.map(instrument => instrument.id).join(',');
   if (key === widgetKey) return;
+  const wasEmbedded = Boolean(widgetKey);
   widgetKey = key;
   const frame = tradingViewFrame('markets', supported, 'TradingView watchlist quotes');
   get('market-panel').hidden = !frame;
   widget.replaceChildren(...(frame ? [frame, tradingViewCredit()] : []));
+  if (wasEmbedded !== Boolean(frame)) tools.open = !frame;
+  summary.hidden = endpoint || !frame;
 }
 
 function renderBrowse() {
   const matches = searchInstruments(search.value, browseMarket.value);
   const focusedId = document.activeElement?.dataset.toggleId;
-  get('browse-summary').textContent = matches.length + (matches.length === 1 ? ' instrument' : ' instruments');
+  get('browse-summary').textContent = matches.length > browseLimit
+    ? 'Showing ' + browseLimit + ' of ' + matches.length.toLocaleString() + ' matches. Refine your search to narrow the list.'
+    : matches.length + (matches.length === 1 ? ' instrument' : ' instruments');
   get('add-to-list').textContent = listName();
+  searchAll.hidden = Boolean(matches.length) || browseMarket.value === 'all';
 
-  get('browse-rows').replaceChildren(...matches.map(instrument => {
+  get('browse-rows').replaceChildren(...matches.slice(0, browseLimit).map(instrument => {
     const saved = listItems().includes(instrument.id);
     const row = node('li', null, 'browse-row');
     const label = node('div', null, 'instrument');
@@ -228,7 +242,9 @@ function renderBrowse() {
   });
 
   if (!matches.length) {
-    get('browse-rows').append(node('li', 'No matches. Try a company name, ticker, or exchange.', 'empty'));
+    get('browse-rows').append(node('li', online
+      ? 'No matches in this directory. Try the exact ticker or another market.'
+      : 'No matches in the saved directory.', 'empty'));
   }
 }
 
@@ -369,7 +385,7 @@ function switchMarket() {
 
 get('open-browse').addEventListener('click', () => {
   search.value = '';
-  browseMarket.value = market.value;
+  browseMarket.value = 'all';
   feedback.textContent = '';
   renderBrowse();
   browse.showModal();
@@ -382,8 +398,17 @@ watchlist.addEventListener('change', () => {
 });
 market.addEventListener('change', switchMarket);
 sort.addEventListener('change', renderWatchlist);
-search.addEventListener('input', renderBrowse);
-browseMarket.addEventListener('change', renderBrowse);
+function refreshBrowseResults() {
+  feedback.textContent = '';
+  renderBrowse();
+}
+search.addEventListener('input', refreshBrowseResults);
+browseMarket.addEventListener('change', refreshBrowseResults);
+searchAll.addEventListener('click', () => {
+  browseMarket.value = 'all';
+  refreshBrowseResults();
+  search.focus();
+});
 refreshButton.addEventListener('click', updateQuotes);
 detail.addEventListener('close', () => { selected = null; });
 

@@ -1,6 +1,6 @@
 // Keep quote rendering on TradingView's own origin so its data and storage
 // remain separate from the PositionLab app.
-const widgetTypes = { markets: 'market-quotes', quote: 'single-quote' };
+const widgetTypes = { markets: 'market-overview', quote: 'single-quote' };
 const symbolPattern = /^[A-Z0-9_]+:[A-Z0-9.!_-]+$/;
 
 export function tradingViewFrame(kind, instruments, title) {
@@ -8,15 +8,15 @@ export function tradingViewFrame(kind, instruments, title) {
   if (!symbols.length) return null;
 
   const type = widgetTypes[kind];
-  const height = kind === 'markets' ? Math.min(480, 102 + 44 * symbols.length) : 110;
+  const height = kind === 'markets' ? Math.max(150, 50 + 45 * symbols.length) : 110;
   const common = {
     width: '100%', height, colorTheme: 'light', isTransparent: false,
     utm_medium: 'widget_new', utm_campaign: type
   };
   const options = kind === 'markets'
-    ? { ...common, showSymbolLogo: true, symbolsGroups: [{
-      name: 'Watchlist',
-      symbols: symbols.map(instrument => ({ name: instrument.id }))
+    ? { ...common, showChart: false, showSymbolLogo: true, tabs: [{
+      title: 'Watchlist',
+      symbols: symbols.map(instrument => ({ s: instrument.id, d: instrument.name }))
     }] }
     : { ...common, symbol: symbols[0].id };
   const url = new URL('https://www.tradingview-widget.com/embed-widget/' + type + '/');
