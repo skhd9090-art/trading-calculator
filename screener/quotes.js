@@ -1,4 +1,4 @@
-import { instrumentsById, starters } from './instruments.js';
+import { instrumentsById, registerTicker, starters } from './instruments.js';
 
 const WATCHLIST_KEY = 'positionlab_screener_lists';
 const QUOTES_KEY = 'positionlab_screener_quotes';
@@ -23,6 +23,11 @@ function write(storage, key, value) {
 
 export function loadWatchlists(storage) {
   const saved = read(storage, WATCHLIST_KEY);
+  if (Array.isArray(saved?.customTickers)) {
+    for (const entry of saved.customTickers.slice(0, MAX_WATCHLIST_SIZE * 2)) {
+      if (entry) registerTicker(entry.venue, entry.symbol, entry.name);
+    }
+  }
   const active = saved?.active === 'benchmarks' ? 'benchmarks' : 'personal';
   const lists = Object.fromEntries(Object.entries(starters).map(([key, defaults]) => {
     const list = Array.isArray(saved?.lists?.[key]) ? saved.lists[key] : defaults;
@@ -32,7 +37,14 @@ export function loadWatchlists(storage) {
 }
 
 export function saveWatchlists(storage, watchlists) {
-  return write(storage, WATCHLIST_KEY, watchlists);
+  const ids = new Set(Object.values(watchlists.lists).flat());
+  const customTickers = [...ids].flatMap(id => {
+    const instrument = instrumentsById.get(id);
+    if (!instrument?.manual) return [];
+    const { venue, symbol, name } = instrument;
+    return [{ venue, symbol, name }];
+  });
+  return write(storage, WATCHLIST_KEY, { ...watchlists, customTickers });
 }
 
 export const feedLabels = { live: 'Live', delayed: 'Delayed', 'end-of-day': 'End of day' };

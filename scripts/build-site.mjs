@@ -10,7 +10,7 @@ const staticAssets = [
   'index.html', 'mobile-preview.html', 'app.js', 'style.css', 'pwa.js', 'pwa.css',
   'manifest.json', 'icon-192.png', 'icon-192.svg', 'icon-512.png', 'icon-512.svg',
   'screener/index.html', 'screener/screener.css', 'screener/screener.js',
-  'screener/instruments.js', 'screener/us-listings.js', 'screener/quotes.js', 'screener/widgets.js'
+  'screener/instruments.js', 'screener/india-listings.js', 'screener/us-listings.js', 'screener/quotes.js', 'screener/widgets.js'
 ];
 
 await mkdir(resolve(output, 'screener'), { recursive: true });

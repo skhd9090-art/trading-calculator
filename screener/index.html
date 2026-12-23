@@ -87,7 +87,7 @@
     <div class="browse-controls">
       <div>
         <label for="instrument-search">Search</label>
-        <input type="search" id="instrument-search" placeholder="e.g. PayPal, Anthropic, or PYPL" autocomplete="off" autofocus>
+        <input type="search" id="instrument-search" placeholder="e.g. Oriana, Insolation, or PYPL" autocomplete="off" autofocus>
       </div>
       <div>
         <label for="browse-market">Market</label>
@@ -104,6 +104,28 @@
     <p class="result-summary" id="browse-summary" role="status"></p>
     <ul class="browse-rows" id="browse-rows"></ul>
     <button class="secondary" type="button" id="search-all-markets" hidden>Search all markets</button>
+    <details class="manual-ticker" id="manual-ticker">
+      <summary>Add a ticker you know</summary>
+      <form id="manual-ticker-form">
+        <div class="browse-controls manual-controls">
+          <label for="manual-ticker-symbol">Ticker</label>
+          <input id="manual-ticker-symbol" required maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="e.g. ORIANA">
+          <label for="manual-ticker-exchange">Exchange</label>
+          <select id="manual-ticker-exchange">
+            <option value="NSE">NSE India</option>
+            <option value="BSE">BSE India</option>
+            <option value="NASDAQ">Nasdaq</option>
+            <option value="NYSE">NYSE</option>
+          </select>
+          <label for="manual-ticker-name">Company name (optional)</label>
+          <input id="manual-ticker-name" maxlength="80" autocomplete="off" placeholder="e.g. Oriana Power">
+        </div>
+        <div class="manual-actions">
+          <button class="secondary" type="submit">Add ticker</button>
+          <a class="external" href="https://www.tradingview.com/markets/stocks-india/market-movers-all-stocks/" target="_blank" rel="noopener noreferrer">Find Indian tickers ↗</a>
+        </div>
+      </form>
+    </details>
     <p class="feedback" id="browse-feedback" role="status"></p>
   </dialog>
 

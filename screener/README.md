@@ -30,6 +30,8 @@ Set `feed` to `live`, `delayed`, or `end-of-day`. `delayMinutes` applies to dela
 
 Native quotes refresh once a minute while the tab is visible. The Screener preserves the latest valid quote per symbol and labels saved quotes during service errors or offline use.
 
-## US equity search
+## Equity search
 
-The bundled US equity reference directory uses Nasdaq Trader's publicly available Nasdaq and other-exchange symbol lists. It includes 5,000+ Nasdaq and NYSE common shares and ADS listings, for symbol/name lookup only. Refresh it with `npm run update:screener-symbols`, then build and publish the site again. Indian, index, commodity, and crypto entries remain a curated catalogue.
+The bundled US equity reference directory uses Nasdaq Trader's publicly available Nasdaq and other-exchange symbol lists. It includes 5,000+ Nasdaq and NYSE common shares and ADS listings, for symbol/name lookup only. Refresh it with `npm run update:screener-symbols`, then build and publish the site again. The Indian catalogue also bundles 5,022 NSE and BSE entries from the [CC0 India Stock Symbols & Company Metadata snapshot](https://huggingface.co/datasets/kjhq/India-Stock-Symbols-and-Metadata), dated September 20, 2025, plus individually verified overrides. This catalogue is a reference snapshot rather than an exchange’s complete current register. Regenerate the pinned snapshot with `python3 scripts/update-india-symbols.py`. Indices, commodities, and crypto remain curated.
+
+If a listing is missing, use **Add a ticker you know** to store an NSE, BSE, Nasdaq, or NYSE ticker on the device. Custom entries link to the provider and do not claim verified listing or quote coverage.

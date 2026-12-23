@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesMarket, searchInstruments, instrumentsById } from '../screener/instruments.js';
+import { matchesMarket, searchInstruments, instrumentsById, registerTicker } from '../screener/instruments.js';
 import { loadQuotes, loadWatchlists, mergeQuotes, saveQuotes, saveWatchlists, statusForQuote } from '../screener/quotes.js';
 
 function memoryStorage() {
@@ -16,7 +16,7 @@ const quote = {
 };
 
 test('search resolves duplicate Indian listings and cross-market indices', () => {
-  assert.deepEqual(searchInstruments('Reliance', 'india').map(row => row.id), ['NSE:RELIANCE', 'BSE:RELIANCE']);
+  assert.deepEqual(searchInstruments('Reliance', 'india').slice(0, 2).map(row => row.id), ['NSE:RELIANCE', 'BSE:RELIANCE']);
   assert.deepEqual(searchInstruments('SOL', 'crypto').map(row => row.id), ['COINBASE:SOLUSD']);
   assert.ok(matchesMarket(instrumentsById.get('NASDAQ:NDX'), 'indices'));
   assert.ok(!matchesMarket(instrumentsById.get('NASDAQ:AAPL'), 'indices'));
@@ -30,6 +30,32 @@ test('search covers both reported listings and additional Nasdaq and NYSE equiti
   assert.equal(searchInstruments('ANT', 'us')[0].id, 'NASDAQ:ANT');
   assert.equal(searchInstruments('CrowdStrike', 'all')[0].id, 'NASDAQ:CRWD');
   assert.ok(searchInstruments('Berkshire Hathaway', 'us').some(row => row.id.startsWith('NYSE:BRK')));
+});
+
+test('Indian catalogue covers NSE and BSE, including SME listings and common company aliases', () => {
+  assert.equal(searchInstruments('Oriana', 'india')[0].id, 'NSE:ORIANA');
+  assert.deepEqual(searchInstruments('Insolation Solar', 'india').map(row => row.id), ['NSE:INA', 'BSE:INA']);
+  assert.deepEqual(searchInstruments('INA Solar', 'india').map(row => row.id), ['NSE:INA', 'BSE:INA']);
+  assert.equal(searchInstruments('543620', 'india')[0].id, 'BSE:INA');
+  assert.equal(searchInstruments('Alpex Solar', 'india')[0].id, 'NSE:ALPEXSOLAR');
+  assert.ok(searchInstruments('', 'india').length >= 5000);
+});
+
+test('valid custom exchange tickers persist without replacing listed symbols', () => {
+  const storage = memoryStorage();
+  const watchlists = loadWatchlists(storage);
+  const custom = registerTicker('NSE', '  CUSTOM-TEST  ', 'Example Company');
+  assert.equal(custom.id, 'NSE:CUSTOM-TEST');
+  assert.equal(custom.manual, true);
+  assert.equal(registerTicker('NSE', 'ORIANA', 'Wrong name').name, 'Oriana Power');
+  assert.equal(registerTicker('NYSE', '<invalid>', ''), null);
+  assert.equal(registerTicker('OTC', 'VALID', ''), null);
+  watchlists.lists.personal.push(custom.id);
+  assert.ok(saveWatchlists(storage, watchlists));
+  instrumentsById.delete(custom.id);
+  assert.ok(loadWatchlists(storage).lists.personal.includes(custom.id));
+  assert.equal(searchInstruments('Example Company', 'india')[0].id, custom.id);
+  instrumentsById.delete(custom.id);
 });
 
 test('watchlists persist additions and empty lists without reseeding', () => {

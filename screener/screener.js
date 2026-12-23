@@ -1,5 +1,5 @@
 import { initializePwa } from '../pwa.js';
-import { instrumentsById, matchesMarket, searchInstruments, symbolUrl } from './instruments.js';
+import { instrumentsById, matchesMarket, registerTicker, searchInstruments, symbolUrl } from './instruments.js';
 import {
   feedLabels, loadQuotes, loadWatchlists, MAX_WATCHLIST_SIZE, mergeQuotes, saveQuotes,
   saveWatchlists, statusForQuote
@@ -31,6 +31,11 @@ const feedback = get('browse-feedback');
 const tools = get('watchlist-tools');
 const summary = get('watchlist-summary');
 const searchAll = get('search-all-markets');
+const manualTicker = get('manual-ticker');
+const tickerForm = get('manual-ticker-form');
+const tickerSymbol = get('manual-ticker-symbol');
+const tickerExchange = get('manual-ticker-exchange');
+const tickerName = get('manual-ticker-name');
 const browseLimit = 30;
 const detail = get('quote-detail');
 const formats = new Map();
@@ -145,6 +150,7 @@ function updateVisibleInstruments() {
 }
 
 function widgetCoverage(instrument) {
+  if (instrument.manual) return 'Custom ticker';
   if (instrument.widget === 'reference') return 'Reference widget';
   return instrument.widget ? feedLabels[instrument.widget] + ' widget' : 'Provider link';
 }
@@ -169,7 +175,7 @@ function renderWatchlist() {
     if (endpoint) {
       const price = node('span', null, 'number');
       price.append(node('strong', quote ? formatPrice(instrument, quote) : '—'),
-        node('small', quote ? quoteStatus(quote) : 'Unavailable'));
+        node('small', quote ? quoteStatus(quote) : instrument.manual ? 'Provider link' : 'Unavailable'));
       const change = node('span', null, 'number');
       const direction = quote?.changePercent > 0 ? 'up' : quote?.changePercent < 0 ? 'down' : '';
       change.append(node('strong', formatChange(quote?.changePercent), direction),
@@ -243,8 +249,8 @@ function renderBrowse() {
 
   if (!matches.length) {
     get('browse-rows').append(node('li', online
-      ? 'No matches in this directory. Try the exact ticker or another market.'
-      : 'No matches in the saved directory.', 'empty'));
+      ? 'No matches. Try another market or add the ticker below.'
+      : 'No matches in the saved directory. You can still add a ticker below.', 'empty'));
   }
 }
 
@@ -269,7 +275,7 @@ function toggleWatch(instrument) {
     get('detail-feedback').textContent = message;
     if (focusAction) get('detail-watch-toggle').focus({ preventScroll: true });
   }
-  if (endpoint && index < 0) updateQuotes();
+  if (endpoint && index < 0 && !instrument.manual) updateQuotes();
 }
 
 function openQuote(instrument) {
@@ -334,7 +340,7 @@ function renderQuote() {
 }
 
 async function updateQuotes() {
-  const requested = new Set(visibleInstruments.map(instrument => instrument.id));
+  const requested = new Set(visibleInstruments.filter(instrument => !instrument.manual).map(instrument => instrument.id));
   activeRequest?.abort();
   activeRequest = null;
   if (!endpoint || !online || !requested.size) {
@@ -386,6 +392,9 @@ function switchMarket() {
 get('open-browse').addEventListener('click', () => {
   search.value = '';
   browseMarket.value = 'all';
+  tickerForm.reset();
+  tickerExchange.value = market.value === 'us' ? 'NASDAQ' : 'NSE';
+  manualTicker.open = false;
   feedback.textContent = '';
   renderBrowse();
   browse.showModal();
@@ -398,6 +407,47 @@ watchlist.addEventListener('change', () => {
 });
 market.addEventListener('change', switchMarket);
 sort.addEventListener('change', renderWatchlist);
+
+manualTicker.addEventListener('toggle', () => {
+  if (!manualTicker.open || tickerSymbol.value) return;
+  const typed = search.value.trim();
+  const qualified = /^(NSE|BSE|NASDAQ|NYSE):([A-Z0-9&._-]+)$/i.exec(typed);
+  if (qualified) {
+    tickerExchange.value = qualified[1].toUpperCase();
+    tickerSymbol.value = qualified[2].toUpperCase();
+  } else if (/^[A-Z0-9][A-Z0-9&._-]{0,15}$/.test(typed)) {
+    tickerSymbol.value = typed;
+  }
+});
+
+tickerSymbol.addEventListener('input', () => tickerSymbol.setCustomValidity(''));
+tickerForm.addEventListener('submit', event => {
+  event.preventDefault();
+  if (listItems().length >= MAX_WATCHLIST_SIZE) {
+    feedback.textContent = 'This watchlist is full. Remove an instrument before adding another.';
+    return;
+  }
+
+  const instrument = registerTicker(tickerExchange.value, tickerSymbol.value, tickerName.value);
+  if (!instrument) {
+    tickerSymbol.setCustomValidity('Enter the exchange ticker, for example ORIANA or PYPL.');
+    tickerSymbol.reportValidity();
+    return;
+  }
+
+  if (listItems().includes(instrument.id)) {
+    feedback.textContent = instrument.name + ' is already on ' + listName() + '.';
+    return;
+  }
+
+  search.value = instrument.symbol;
+  browseMarket.value = 'all';
+  tickerForm.reset();
+  tickerExchange.value = instrument.venue;
+  manualTicker.open = false;
+  toggleWatch(instrument);
+  search.focus();
+});
 function refreshBrowseResults() {
   feedback.textContent = '';
   renderBrowse();

@@ -1,3 +1,4 @@
+import { indiaListings } from './india-listings.js';
 import { usListings } from './us-listings.js';
 
 // Catalogue identifiers are stable across watchlist and quote storage.
@@ -39,6 +40,18 @@ export const instruments = [
     equity('NSE', symbol, name, 'india', 'INR'),
     equity('BSE', symbol, name, 'india', 'INR', 'end-of-day')
   ]),
+  {
+    ...equity('NSE', 'ORIANA', 'Oriana Power', 'india', 'INR'),
+    kind: 'SME equity', aliases: ['Oriana Solar', 'TrueRE']
+  },
+  {
+    ...equity('NSE', 'INA', 'Insolation Energy', 'india', 'INR'),
+    aliases: ['Insolation Solar', 'INA Solar']
+  },
+  {
+    ...equity('BSE', 'INA', 'Insolation Energy', 'india', 'INR', 'end-of-day'),
+    aliases: ['Insolation Solar', 'INA Solar', '543620']
+  },
   index('SP', 'SPX', 'S&P 500', 'us', 'USD'),
   index('NASDAQ', 'NDX', 'Nasdaq-100', 'us', 'USD'),
   index('DJ', 'DJI', 'Dow Jones Industrial Average', 'us', 'USD'),
@@ -65,11 +78,40 @@ export const instruments = [
 
 export const instrumentsById = new Map(instruments.map(instrument => [instrument.id, instrument]));
 
-for (const [venue, symbol, name] of usListings) {
-  const instrument = equity(venue, symbol, name, 'us', 'USD', 'delayed');
-  const curated = instrumentsById.get(instrument.id);
-  if (curated) curated.listedName = name;
-  else instrumentsById.set(instrument.id, instrument);
+function addReferenceListings(listings, market, currency) {
+  for (const [venue, symbol, name] of listings) {
+    const widget = market === 'us' ? 'delayed' : venue === 'BSE' ? 'end-of-day' : undefined;
+    const instrument = equity(venue, symbol, name, market, currency, widget);
+    const curated = instrumentsById.get(instrument.id);
+    if (curated) curated.listedName = name;
+    else instrumentsById.set(instrument.id, instrument);
+  }
+}
+
+addReferenceListings(indiaListings, 'india', 'INR');
+addReferenceListings(usListings, 'us', 'USD');
+
+export const manualVenues = Object.freeze({
+  NSE: { market: 'india', currency: 'INR' },
+  BSE: { market: 'india', currency: 'INR' },
+  NASDAQ: { market: 'us', currency: 'USD' },
+  NYSE: { market: 'us', currency: 'USD' }
+});
+
+export function registerTicker(venue, value, name) {
+  if (!Object.hasOwn(manualVenues, venue) || typeof value !== 'string') return null;
+  const symbol = value.trim().toUpperCase();
+  if (!/^[A-Z0-9][A-Z0-9&._-]{0,15}$/.test(symbol)) return null;
+
+  const id = venue + ':' + symbol;
+  const existing = instrumentsById.get(id);
+  if (existing) return existing;
+
+  const { market, currency } = manualVenues[venue];
+  const label = typeof name === 'string' ? name.trim().slice(0, 80) : '';
+  const instrument = { ...equity(venue, symbol, label || symbol, market, currency), manual: true };
+  instrumentsById.set(id, instrument);
+  return instrument;
 }
 
 export const starters = {
@@ -89,16 +131,17 @@ function searchableText(value) {
 export function searchInstruments(query, market) {
   const normalized = searchableText(query);
   const words = normalized.split(' ').filter(Boolean);
-  const searchUniverse = words.length ? instrumentsById.values() : instruments;
+  const searchUniverse = words.length || market !== 'all' ? instrumentsById.values() : instruments;
   const matches = [];
   for (const instrument of searchUniverse) {
     if (!matchesMarket(instrument, market)) continue;
     const name = searchableText(instrument.name);
     const symbol = searchableText(instrument.symbol);
-    const terms = searchableText([instrument.name, instrument.listedName, instrument.symbol, instrument.id, instrument.kind,
+    const aliases = (instrument.aliases ?? []).map(searchableText);
+    const terms = searchableText([instrument.name, instrument.listedName, instrument.symbol, instrument.id, instrument.kind, ...aliases,
       instrument.market === 'us' ? 'United States' : instrument.market].join(' '));
     if (!words.every(word => terms.includes(word))) continue;
-    const rank = symbol === normalized ? 0 : name === normalized ? 1 :
+    const rank = symbol === normalized ? 0 : name === normalized || aliases.includes(normalized) ? 1 :
       symbol.startsWith(normalized) ? 2 : name.startsWith(normalized) ? 3 : 4;
     matches.push({ instrument, rank });
   }
