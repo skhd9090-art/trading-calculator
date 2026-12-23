@@ -4,6 +4,8 @@ Without a quote API, the Screener displays TradingView’s official embedded quo
 
 For the NSE listings of KPI Green Energy and Insolation Energy, the watchlist shows the separately labeled BSE end-of-day quote. For the S&P 500 and Dow Jones Industrial Average, it shows labeled FOREX.com CFD references. Quote details link to the original NSE listing or official index on TradingView.
 
+Use **Edit watchlist** to change which saved instruments are tracked and move them up or down. The tracking selections and order are saved per watchlist on the device.
+
 ## Optional native quotes
 
 Build with `SCREENER_QUOTE_API_URL=https://quotes.example.com/snapshot` or set the GitHub Actions repository variable `SCREENER_QUOTE_API_URL`. Use a publicly reachable HTTPS endpoint with CORS for the PositionLab origin. Keep upstream credentials on the server and configure a provider plan that permits public display and local caching. The browser only requests symbols from the catalogue.

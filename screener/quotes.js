@@ -33,7 +33,11 @@ export function loadWatchlists(storage) {
     const list = Array.isArray(saved?.lists?.[key]) ? saved.lists[key] : defaults;
     return [key, [...new Set(list.filter(id => instrumentsById.has(id)))].slice(0, MAX_WATCHLIST_SIZE)];
   }));
-  return { active, lists };
+  const paused = Object.fromEntries(Object.entries(lists).map(([key, list]) => {
+    const ids = new Set(Array.isArray(saved?.paused?.[key]) ? saved.paused[key] : []);
+    return [key, list.filter(id => ids.has(id))];
+  }));
+  return { active, lists, paused };
 }
 
 export function saveWatchlists(storage, watchlists) {

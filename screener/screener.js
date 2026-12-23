@@ -23,13 +23,13 @@ const status = get('quote-status');
 const refreshButton = get('refresh-quotes');
 const rows = get('watch-rows');
 const empty = get('watch-empty');
-const widget = get('market-widget');
+const editButton = get('edit-watchlist');
+const watchFeedback = get('watch-feedback');
+const credit = get('market-credit');
 const browse = get('browse');
 const search = get('instrument-search');
 const browseMarket = get('browse-market');
 const feedback = get('browse-feedback');
-const tools = get('watchlist-tools');
-const summary = get('watchlist-summary');
 const searchAll = get('search-all-markets');
 const manualTicker = get('manual-ticker');
 const tickerForm = get('manual-ticker-form');
@@ -41,8 +41,7 @@ const detail = get('quote-detail');
 const formats = new Map();
 
 let visibleInstruments = [];
-let widgetKey = '';
-summary.hidden = true;
+let editing = false;
 let selected = null;
 let refreshed = new Set();
 let activeRequest = null;
@@ -51,9 +50,9 @@ let storageError = false;
 let online = navigator.onLine !== false;
 
 watchlist.value = watchlists.active;
+credit.append(tradingViewCredit());
 if (endpoint) {
   get('watch-controls').classList.add('has-sort');
-  summary.hidden = true;
   for (const option of sort.querySelectorAll('[data-direct-quotes]')) {
     option.disabled = false;
     option.hidden = false;
@@ -61,7 +60,6 @@ if (endpoint) {
   refreshButton.hidden = false;
 } else {
   sort.parentElement.hidden = true;
-  for (const heading of document.querySelectorAll('[data-native-price]')) heading.hidden = true;
 }
 
 function node(tag, value, className) {
@@ -73,6 +71,10 @@ function node(tag, value, className) {
 
 function listItems() {
   return watchlists.lists[watchlists.active];
+}
+
+function pausedItems() {
+  return watchlists.paused[watchlists.active];
 }
 
 function listName() {
@@ -118,7 +120,7 @@ function changeBasis(instrument) {
 }
 
 function renderStatus() {
-  let message = 'Quotes by TradingView. Delay and availability vary by instrument.';
+  let message = '';
   if (!online) {
     message = endpoint ? 'Offline · showing saved quotes where available.'
       : 'Offline · your watchlist is available. Market quotes need internet.';
@@ -128,13 +130,14 @@ function renderStatus() {
     else message = 'Quote source and freshness are shown per instrument.';
   }
 
-  status.textContent = storageError ? message + ' Changes could not be saved on this device.' : message;
+  status.textContent = [message, storageError ? 'Changes could not be saved on this device.' : ''].filter(Boolean).join(' ');
+  get('quote-status-row').hidden = (editing || !status.textContent) && !storageError;
+  refreshButton.hidden = editing || !endpoint;
   refreshButton.disabled = !online || Boolean(activeRequest) || !visibleInstruments.length;
 }
 
-function updateVisibleInstruments() {
-  visibleInstruments = listItems().map(id => instrumentsById.get(id))
-    .filter(instrument => matchesMarket(instrument, market.value));
+function updateVisibleInstruments(tracked) {
+  visibleInstruments = tracked.filter(instrument => matchesMarket(instrument, market.value));
 
   if (sort.value === 'name') {
     visibleInstruments.sort((left, right) => left.name.localeCompare(right.name));
@@ -150,100 +153,139 @@ function updateVisibleInstruments() {
 }
 
 function widgetCoverage(instrument) {
-  const alternate = alternativeQuoteFor(instrument);
-  if (alternate) return alternate.venue === 'BSE' ? 'BSE closing quote' : 'CFD reference';
   if (instrument.widget === 'reference') return 'Reference quote';
-  return instrument.widget ? feedLabels[instrument.widget] + ' quote' : 'External quote';
+  return feedLabels[instrument.widget];
 }
 
 function alternateQuoteLabel(instrument) {
-  return instrument.venue === 'BSE' ? 'BSE quote · End of day' : 'FOREX.com CFD reference · Indicative';
+  return instrument.venue === 'BSE' ? 'BSE · End of day' : 'FOREX.com · Indicative CFD';
+}
+
+function instrumentLabel(instrument) {
+  const label = node('span', null, 'instrument');
+  label.append(node('strong', instrument.name),
+    node('small', instrument.symbol + ' · ' + instrument.venue + ' · ' + instrument.kind));
+  return label;
+}
+
+function quoteLink(instrument, text, className = 'external') {
+  const link = node('a', text, className);
+  link.href = symbolUrl(instrument);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  return link;
+}
+
+function trackingRow(instrument) {
+  const row = node('li', null, 'watch-row');
+  const button = node('button', null, 'watch-detail');
+  button.type = 'button';
+  button.dataset.watchAction = 'details';
+  button.addEventListener('click', () => openQuote(instrument));
+  button.append(instrumentLabel(instrument));
+
+  const quote = quotes.get(instrument.id);
+  const alternate = alternativeQuoteFor(instrument);
+  const frame = !endpoint && online
+    ? tradingViewFrame(alternate ?? instrument, instrument.name + ' quote from TradingView') : null;
+  row.append(button);
+  if (quote) {
+    button.append(node('small', quoteStatus(quote), 'coverage'));
+    const price = node('div', null, 'watch-price');
+    const direction = quote.changePercent > 0 ? 'up' : quote.changePercent < 0 ? 'down' : '';
+    price.append(node('strong', formatPrice(instrument, quote)),
+      node('span', formatChange(quote.changePercent) + ' ' + changeBasis(instrument), direction));
+    row.append(price);
+  } else if (frame) {
+    const coverage = alternate ? alternateQuoteLabel(alternate) : widgetCoverage(instrument);
+    button.append(node('small', coverage, 'coverage'));
+    frame.loading = 'lazy';
+    row.append(frame);
+  } else if (online) {
+    const link = quoteLink(instrument, 'View quote ↗', 'external watch-link');
+    link.setAttribute('aria-label', 'View ' + instrument.name + ' quote on TradingView');
+    row.append(link);
+  } else {
+    row.append(node('span', '—', 'watch-price'));
+  }
+  return row;
+}
+
+function editRow(instrument, paused, index, length) {
+  const row = node('li', null, 'watch-edit-row');
+  const label = node('label', null, 'tracking-toggle');
+  const checkbox = node('input');
+  checkbox.type = 'checkbox';
+  checkbox.checked = !paused;
+  checkbox.dataset.watchAction = 'track';
+  const name = instrument.name + ' (' + instrument.venue + ')';
+  checkbox.setAttribute('aria-label', 'Track ' + name);
+  checkbox.addEventListener('change', () => {
+    const ids = pausedItems();
+    if (checkbox.checked) ids.splice(ids.indexOf(instrument.id), 1);
+    else ids.push(instrument.id);
+    persist();
+    renderWatchlist();
+    watchFeedback.textContent = instrument.name + (checkbox.checked ? ' is now tracked.' : ' is paused.');
+  });
+  label.append(checkbox, instrumentLabel(instrument));
+
+  const order = node('div', null, 'watch-order');
+  for (const [offset, icon, action, disabled] of [
+    [-1, '↑', 'up', index === 0],
+    [1, '↓', 'down', index === length - 1]
+  ]) {
+    const button = node('button', icon, 'secondary');
+    button.type = 'button';
+    button.dataset.watchAction = action;
+    button.disabled = disabled;
+    button.setAttribute('aria-label', 'Move ' + name + ' ' + action);
+    button.addEventListener('click', () => {
+      const items = listItems();
+      const from = items.indexOf(instrument.id);
+      const to = from + offset;
+      [items[from], items[to]] = [items[to], items[from]];
+      sort.value = 'watchlist';
+      persist();
+      renderWatchlist();
+      watchFeedback.textContent = instrument.name + ' moved to position ' + (to + 1) + ' of ' + items.length + '.';
+    });
+    order.append(button);
+  }
+  row.append(label, order);
+  return row;
 }
 
 function renderWatchlist() {
-  updateVisibleInstruments();
-  const focusId = document.activeElement?.dataset.watchId;
+  const instruments = listItems().map(id => instrumentsById.get(id));
+  const paused = new Set(pausedItems());
+  const tracked = instruments.filter(instrument => !paused.has(instrument.id));
+  updateVisibleInstruments(tracked);
 
-  rows.replaceChildren(...visibleInstruments.map(instrument => {
-    const quote = quotes.get(instrument.id);
-    const row = node('li');
-    const button = node('button', null, 'watch-row' + (endpoint ? ' has-prices' : ''));
-    button.type = 'button';
-    button.dataset.watchId = instrument.id;
-    button.addEventListener('click', () => openQuote(instrument));
-
-    const label = node('span', null, 'instrument');
-    label.append(node('strong', instrument.name),
-      node('small', instrument.symbol + ' · ' + instrument.venue + ' · ' + instrument.kind));
-    button.append(label);
-
-    if (endpoint) {
-      const price = node('span', null, 'number');
-      price.append(node('strong', quote ? formatPrice(instrument, quote) : '—'),
-        node('small', quote ? quoteStatus(quote) : 'External quote'));
-      const change = node('span', null, 'number');
-      const direction = quote?.changePercent > 0 ? 'up' : quote?.changePercent < 0 ? 'down' : '';
-      change.append(node('strong', formatChange(quote?.changePercent), direction),
-        node('small', changeBasis(instrument)));
-      button.append(price, change);
-    } else {
-      button.append(node('span', widgetCoverage(instrument), 'coverage'));
-      button.append(node('span', '›', 'chevron'));
-      button.lastElementChild.setAttribute('aria-hidden', 'true');
-    }
-
-    row.append(button);
+  const focused = document.activeElement;
+  const focusedId = focused?.closest('[data-watch-id]')?.dataset.watchId;
+  const focusedAction = focused?.dataset.watchAction;
+  const shown = editing ? instruments : visibleInstruments;
+  rows.replaceChildren(...shown.map((instrument, index) => {
+    const row = editing ? editRow(instrument, paused.has(instrument.id), index, instruments.length)
+      : trackingRow(instrument);
+    row.dataset.watchId = instrument.id;
     return row;
   }));
-
-  if (focusId) rows.querySelectorAll('[data-watch-id]').forEach(button => {
-    if (button.dataset.watchId === focusId) button.focus({ preventScroll: true });
-  });
-
-  get('watchlist-count').textContent = String(visibleInstruments.length);
-  empty.hidden = Boolean(visibleInstruments.length);
-  empty.textContent = listItems().length
-    ? 'No instruments in this market on your watchlist.'
-    : 'Your watchlist is empty. Add an instrument to get started.';
-
-  renderStatus();
-  renderWidget();
-}
-
-function renderWidget() {
-  const supported = new Map();
-  const alternatives = new Map();
-  if (!endpoint && online) {
-    for (const instrument of visibleInstruments) {
-      const alternate = alternativeQuoteFor(instrument);
-      if (alternate) alternatives.set(alternate.id, { instrument, alternate });
-      else if (instrument.widget) supported.set(instrument.id, instrument);
-    }
+  if (focusedId && focusedAction) {
+    const row = [...rows.children].find(item => item.dataset.watchId === focusedId);
+    const action = row?.querySelector('[data-watch-action="' + focusedAction + '"]:not(:disabled)')
+      ?? row?.querySelector('.watch-order button:not(:disabled)');
+    action?.focus({ preventScroll: true });
   }
-  for (const id of alternatives.keys()) supported.delete(id);
-  const hasQuotes = Boolean(supported.size || alternatives.size);
-  const key = hasQuotes ? [...supported.keys()].join(',') + '|' + [...alternatives.keys()].join(',') : '';
-  if (key === widgetKey) return;
-  const wasEmbedded = Boolean(widgetKey);
-  widgetKey = key;
-  const frame = tradingViewFrame('markets', [...supported.values()], 'TradingView watchlist quotes');
-  const alternateRows = [...alternatives.values()].map(({ instrument, alternate }) => {
-    const row = node('li', null, 'alternate-quote');
-    const header = node('button', null, 'alternate-heading');
-    header.type = 'button';
-    header.append(node('strong', instrument.name), node('small', alternateQuoteLabel(alternate)));
-    header.addEventListener('click', () => openQuote(instrument));
-    row.append(header, tradingViewFrame('quote', [alternate], instrument.name + ' · ' + alternateQuoteLabel(alternate)));
-    return row;
-  });
 
-  get('market-panel').hidden = !hasQuotes;
-  widget.replaceChildren(...(frame ? [frame] : []));
-  get('alternate-quotes').hidden = !alternateRows.length;
-  get('alternate-rows').replaceChildren(...alternateRows);
-  get('market-credit').replaceChildren(...(hasQuotes ? [tradingViewCredit()] : []));
-  if (wasEmbedded !== hasQuotes) tools.open = !hasQuotes;
-  summary.hidden = endpoint || !hasQuotes;
+  get('watchlist-count').textContent = tracked.length + ' tracked · ' + instruments.length + ' saved';
+  empty.hidden = Boolean(shown.length);
+  empty.textContent = !instruments.length ? 'Your watchlist is empty. Add an instrument to get started.'
+    : !tracked.length ? 'Tracking is paused for every instrument. Use Edit watchlist to choose what to track.'
+    : 'No tracked instruments in this market.';
+  credit.hidden = !rows.querySelector('iframe');
+  renderStatus();
 }
 
 function renderBrowse() {
@@ -285,9 +327,14 @@ function renderBrowse() {
 function toggleWatch(instrument) {
   const items = listItems();
   const index = items.indexOf(instrument.id);
-  if (index >= 0) items.splice(index, 1);
-  else if (items.length < MAX_WATCHLIST_SIZE) items.push(instrument.id);
-  else {
+  if (index >= 0) {
+    items.splice(index, 1);
+    const paused = pausedItems();
+    const pausedIndex = paused.indexOf(instrument.id);
+    if (pausedIndex >= 0) paused.splice(pausedIndex, 1);
+  } else if (items.length < MAX_WATCHLIST_SIZE) {
+    items.push(instrument.id);
+  } else {
     feedback.textContent = 'This watchlist is full. Remove an instrument before adding another.';
     if (detail.open) get('detail-feedback').textContent = feedback.textContent;
     return;
@@ -303,7 +350,7 @@ function toggleWatch(instrument) {
     get('detail-feedback').textContent = message;
     if (focusAction) get('detail-watch-toggle').focus({ preventScroll: true });
   }
-  if (endpoint && index < 0 && !instrument.manual) updateQuotes();
+  if (endpoint) updateQuotes();
 }
 
 function openQuote(instrument) {
@@ -325,6 +372,7 @@ function renderQuote() {
   const quote = quotes.get(instrument.id);
   const alternate = !endpoint ? alternativeQuoteFor(instrument) : null;
   const display = alternate ?? instrument;
+  const frame = !endpoint && online ? tradingViewFrame(display, display.name + ' quote from TradingView') : null;
   get('quote-title').textContent = instrument.name;
   const content = get('quote-content');
   content.replaceChildren(node('p', instrument.symbol + ' · ' + instrument.venue + ' · ' + instrument.kind, 'identity'));
@@ -335,12 +383,11 @@ function renderQuote() {
       node('span', formatChange(quote.changePercent) + ' ' + changeBasis(instrument)),
       node('small', quoteStatus(quote)));
     content.append(price);
-  } else if (!endpoint && display.widget && online) {
+  } else if (frame) {
     if (alternate) {
       content.append(node('p', alternateQuoteLabel(alternate), 'quote-label'));
     }
-    content.append(tradingViewFrame('quote', [display], display.name + ' quote from TradingView'),
-      tradingViewCredit());
+    content.append(frame, tradingViewCredit());
   } else {
     content.append(node('p', online ? 'View this instrument’s price on TradingView.'
       : 'No saved quote for this instrument.', 'empty'));
@@ -353,7 +400,7 @@ function renderQuote() {
     addFact(facts, 'Source', quote.provider);
     addFact(facts, 'Feed', quote.delayMinutes ? quote.delayMinutes + ' min delayed' : feedLabels[quote.feed]);
     addFact(facts, 'Market session', quote.session === 'continuous' ? '24/7' : quote.session);
-  } else if (!endpoint && instrument.widget) {
+  } else if (frame && !alternate) {
     addFact(facts, 'Quote access', 'TradingView · ' + widgetCoverage(instrument));
   }
 
@@ -364,11 +411,7 @@ function renderQuote() {
   toggle.addEventListener('click', () => toggleWatch(instrument));
   const linkLabel = alternate?.venue === 'BSE' ? 'View NSE quote ↗'
     : alternate ? 'View official index quote ↗' : 'View on TradingView ↗';
-  const link = node('a', linkLabel, 'external');
-  link.href = symbolUrl(instrument);
-  link.target = '_blank';
-  link.rel = 'noopener noreferrer';
-  actions.append(toggle, link);
+  actions.append(toggle, quoteLink(instrument, linkLabel));
   const detailFeedback = node('p', null, 'feedback');
   detailFeedback.id = 'detail-feedback';
   detailFeedback.setAttribute('role', 'status');
@@ -379,7 +422,7 @@ async function updateQuotes() {
   const requested = new Set(visibleInstruments.filter(instrument => !instrument.manual).map(instrument => instrument.id));
   activeRequest?.abort();
   activeRequest = null;
-  if (!endpoint || !online || !requested.size) {
+  if (!endpoint || editing || !online || !requested.size) {
     renderStatus();
     return;
   }
@@ -424,6 +467,17 @@ function switchMarket() {
   renderWatchlist();
   if (endpoint) updateQuotes();
 }
+
+editButton.addEventListener('click', () => {
+  editing = !editing;
+  editButton.textContent = editing ? 'Done' : 'Edit watchlist';
+  get('tracking-heading').textContent = editing ? 'Edit watchlist' : 'Tracking';
+  get('watchlist-help').hidden = !editing;
+  market.disabled = editing;
+  sort.disabled = editing;
+  watchFeedback.textContent = '';
+  switchMarket();
+});
 
 get('open-browse').addEventListener('click', () => {
   search.value = '';
@@ -511,5 +565,5 @@ window.addEventListener('offline', connectionChanged);
 renderWatchlist();
 if (endpoint) {
   updateQuotes();
-  setInterval(() => { if (!document.hidden && online && !activeRequest) updateQuotes(); }, 60_000);
+  setInterval(() => { if (!document.hidden && !editing && online && !activeRequest) updateQuotes(); }, 60_000);
 }

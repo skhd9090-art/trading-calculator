@@ -83,6 +83,24 @@ test('watchlists persist additions and empty lists without reseeding', () => {
   assert.deepEqual(loadWatchlists(storage), watchlists);
 });
 
+test('existing watchlists retain their order and migrate with every saved instrument tracked', () => {
+  const storage = memoryStorage();
+  const personal = ['NSE:KPIGREEN', 'NASDAQ:AAPL', 'SP:SPX'];
+  storage.setItem('positionlab_screener_lists', JSON.stringify({
+    active: 'personal', lists: { personal, benchmarks: ['SP:SPX'] }
+  }));
+  const state = loadWatchlists(storage);
+  assert.deepEqual(state.lists.personal, personal);
+  assert.deepEqual(state.paused, { personal: [], benchmarks: [] });
+
+  state.lists.personal.reverse();
+  state.paused.personal.push('SP:SPX', 'SP:SPX', 'NSE:ORIANA');
+  saveWatchlists(storage, state);
+  const restored = loadWatchlists(storage);
+  assert.deepEqual(restored.lists.personal, ['SP:SPX', 'NASDAQ:AAPL', 'NSE:KPIGREEN']);
+  assert.deepEqual(restored.paused, { personal: ['SP:SPX'], benchmarks: [] });
+});
+
 test('quote updates preserve newer cached rows and reject wrong currencies', () => {
   const quotes = new Map();
   const requested = new Set([quote.id, 'NASDAQ:NVDA']);

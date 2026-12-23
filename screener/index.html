@@ -26,7 +26,7 @@
       <span class="search-add" aria-hidden="true">+ Add</span>
     </button>
 
-    <section class="watch-panel" aria-label="Watchlist">
+    <section class="watch-panel" aria-labelledby="tracking-heading">
       <div class="watch-controls" id="watch-controls">
         <div>
           <label for="watchlist">Watchlist</label>
@@ -56,31 +56,22 @@
           </select>
         </div>
       </div>
-      <div class="status-row">
+      <div class="tracking-header">
+        <div>
+          <h2 id="tracking-heading">Tracking</h2>
+          <p id="watchlist-count"></p>
+        </div>
+        <button class="secondary" type="button" id="edit-watchlist">Edit watchlist</button>
+      </div>
+      <div class="status-row" id="quote-status-row">
         <p id="quote-status" role="status"></p>
         <button class="secondary compact" type="button" id="refresh-quotes" hidden>Refresh</button>
       </div>
-      <section class="market-panel" id="market-panel" aria-labelledby="market-heading" hidden>
-        <header>
-          <div><h2 id="market-heading">Market quotes</h2><p>Availability and delays vary by exchange.</p></div>
-        </header>
-        <div id="market-widget"></div>
-        <section id="alternate-quotes" aria-labelledby="alternate-heading" hidden>
-          <h3 id="alternate-heading">Alternative quotes</h3>
-          <ul id="alternate-rows"></ul>
-        </section>
-        <div id="market-credit"></div>
-      </section>
-      <details class="watchlist-tools" id="watchlist-tools" open>
-        <summary id="watchlist-summary">
-          <span>Manage watchlist</span><span id="watchlist-count"></span>
-        </summary>
-        <div class="table-heading" aria-hidden="true">
-          <span>Instrument</span><span data-native-price>Price</span><span data-native-price>Change</span>
-        </div>
-        <ul class="watch-rows" id="watch-rows"></ul>
-        <p class="empty" id="watch-empty" hidden></p>
-      </details>
+      <p id="watchlist-help" hidden>Check instruments to track them. Use the arrows to change their order.</p>
+      <ul class="watch-rows" id="watch-rows"></ul>
+      <p class="empty" id="watch-empty" hidden></p>
+      <p class="sr-only" id="watch-feedback" role="status"></p>
+      <div id="market-credit" hidden></div>
     </section>
   </main>
 
