@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchesMarket, searchInstruments, instrumentsById, registerTicker } from '../screener/instruments.js';
+import { alternativeQuoteFor, matchesMarket, searchInstruments, instrumentsById, registerTicker, symbolUrl } from '../screener/instruments.js';
 import { loadQuotes, loadWatchlists, mergeQuotes, saveQuotes, saveWatchlists, statusForQuote } from '../screener/quotes.js';
 
 function memoryStorage() {
@@ -39,6 +39,21 @@ test('Indian catalogue covers NSE and BSE, including SME listings and common com
   assert.equal(searchInstruments('543620', 'india')[0].id, 'BSE:INA');
   assert.equal(searchInstruments('Alpex Solar', 'india')[0].id, 'NSE:ALPEXSOLAR');
   assert.ok(searchInstruments('', 'india').length >= 5000);
+});
+
+test('alternative quotes preserve the exchange listing or benchmark being tracked', () => {
+  const kpi = instrumentsById.get('NSE:KPIGREEN');
+  assert.equal(searchInstruments('542323', 'india')[0].id, 'BSE:KPIGREEN');
+  assert.equal(alternativeQuoteFor(kpi).id, 'BSE:KPIGREEN');
+  assert.equal(alternativeQuoteFor(kpi).widget, 'end-of-day');
+  const spx = instrumentsById.get('SP:SPX');
+  assert.equal(alternativeQuoteFor(spx).id, 'FOREXCOM:SPXUSD');
+  assert.equal(alternativeQuoteFor(spx).widget, 'reference');
+  assert.equal(alternativeQuoteFor(instrumentsById.get('DJ:DJI')).id, 'FOREXCOM:DJI');
+  for (const instrument of [kpi, spx, instrumentsById.get('DJ:DJI')]) {
+    assert.equal(new URL(symbolUrl(instrument)).searchParams.get('symbol'), instrument.id);
+  }
+  assert.equal(alternativeQuoteFor(instrumentsById.get('NSE:ORIANA')), undefined);
 });
 
 test('valid custom exchange tickers persist without replacing listed symbols', () => {

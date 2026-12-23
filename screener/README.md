@@ -2,6 +2,8 @@
 
 Without a quote API, the Screener displays TradingView’s official embedded quotes for supported symbols. The watchlist and catalogue are stored and usable offline. The app links out for symbols without embedded coverage, and embedded prices stay within the provider frame. The gold and WTI reference widgets are distinct instruments from the COMEX and NYMEX futures.
 
+For the NSE listings of KPI Green Energy and Insolation Energy, the watchlist shows the separately labeled BSE end-of-day quote. For the S&P 500 and Dow Jones Industrial Average, it shows labeled FOREX.com CFD references. Quote details link to the original NSE listing or official index on TradingView.
+
 ## Optional native quotes
 
 Build with `SCREENER_QUOTE_API_URL=https://quotes.example.com/snapshot` or set the GitHub Actions repository variable `SCREENER_QUOTE_API_URL`. Use a publicly reachable HTTPS endpoint with CORS for the PositionLab origin. Keep upstream credentials on the server and configure a provider plan that permits public display and local caching. The browser only requests symbols from the catalogue.

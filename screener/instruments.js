@@ -52,6 +52,11 @@ export const instruments = [
     ...equity('BSE', 'INA', 'Insolation Energy', 'india', 'INR', 'end-of-day'),
     aliases: ['Insolation Solar', 'INA Solar', '543620']
   },
+  equity('NSE', 'KPIGREEN', 'KPI Green Energy', 'india', 'INR'),
+  {
+    ...equity('BSE', 'KPIGREEN', 'KPI Green Energy', 'india', 'INR', 'end-of-day'),
+    aliases: ['542323']
+  },
   index('SP', 'SPX', 'S&P 500', 'us', 'USD'),
   index('NASDAQ', 'NDX', 'Nasdaq-100', 'us', 'USD'),
   index('DJ', 'DJI', 'Dow Jones Industrial Average', 'us', 'USD'),
@@ -90,6 +95,19 @@ function addReferenceListings(listings, market, currency) {
 
 addReferenceListings(indiaListings, 'india', 'INR');
 addReferenceListings(usListings, 'us', 'USD');
+
+// These display quotes belong to a different listing or to an index CFD.
+// The original instrument ID remains the watchlist and external link target.
+const alternativeQuotes = new Map([
+  ['NSE:INA', instrumentsById.get('BSE:INA')],
+  ['NSE:KPIGREEN', instrumentsById.get('BSE:KPIGREEN')],
+  ['SP:SPX', { id: 'FOREXCOM:SPXUSD', name: 'S&P 500 · CFD', venue: 'FOREX.com', widget: 'reference' }],
+  ['DJ:DJI', { id: 'FOREXCOM:DJI', name: 'Dow · CFD', venue: 'FOREX.com', widget: 'reference' }]
+]);
+
+export function alternativeQuoteFor(instrument) {
+  return alternativeQuotes.get(instrument.id);
+}
 
 export const manualVenues = Object.freeze({
   NSE: { market: 'india', currency: 'INR' },

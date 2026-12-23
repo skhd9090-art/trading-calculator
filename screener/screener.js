@@ -1,5 +1,5 @@
 import { initializePwa } from '../pwa.js';
-import { instrumentsById, matchesMarket, registerTicker, searchInstruments, symbolUrl } from './instruments.js';
+import { alternativeQuoteFor, instrumentsById, matchesMarket, registerTicker, searchInstruments, symbolUrl } from './instruments.js';
 import {
   feedLabels, loadQuotes, loadWatchlists, MAX_WATCHLIST_SIZE, mergeQuotes, saveQuotes,
   saveWatchlists, statusForQuote
@@ -150,9 +150,14 @@ function updateVisibleInstruments() {
 }
 
 function widgetCoverage(instrument) {
-  if (instrument.manual) return 'Custom ticker';
-  if (instrument.widget === 'reference') return 'Reference widget';
-  return instrument.widget ? feedLabels[instrument.widget] + ' widget' : 'Provider link';
+  const alternate = alternativeQuoteFor(instrument);
+  if (alternate) return alternate.venue === 'BSE' ? 'BSE closing quote' : 'CFD reference';
+  if (instrument.widget === 'reference') return 'Reference quote';
+  return instrument.widget ? feedLabels[instrument.widget] + ' quote' : 'External quote';
+}
+
+function alternateQuoteLabel(instrument) {
+  return instrument.venue === 'BSE' ? 'BSE quote · End of day' : 'FOREX.com CFD reference · Indicative';
 }
 
 function renderWatchlist() {
@@ -175,7 +180,7 @@ function renderWatchlist() {
     if (endpoint) {
       const price = node('span', null, 'number');
       price.append(node('strong', quote ? formatPrice(instrument, quote) : '—'),
-        node('small', quote ? quoteStatus(quote) : instrument.manual ? 'Provider link' : 'Unavailable'));
+        node('small', quote ? quoteStatus(quote) : 'External quote'));
       const change = node('span', null, 'number');
       const direction = quote?.changePercent > 0 ? 'up' : quote?.changePercent < 0 ? 'down' : '';
       change.append(node('strong', formatChange(quote?.changePercent), direction),
@@ -206,16 +211,39 @@ function renderWatchlist() {
 }
 
 function renderWidget() {
-  const supported = !endpoint && online ? visibleInstruments.filter(instrument => instrument.widget) : [];
-  const key = supported.map(instrument => instrument.id).join(',');
+  const supported = new Map();
+  const alternatives = new Map();
+  if (!endpoint && online) {
+    for (const instrument of visibleInstruments) {
+      const alternate = alternativeQuoteFor(instrument);
+      if (alternate) alternatives.set(alternate.id, { instrument, alternate });
+      else if (instrument.widget) supported.set(instrument.id, instrument);
+    }
+  }
+  for (const id of alternatives.keys()) supported.delete(id);
+  const hasQuotes = Boolean(supported.size || alternatives.size);
+  const key = hasQuotes ? [...supported.keys()].join(',') + '|' + [...alternatives.keys()].join(',') : '';
   if (key === widgetKey) return;
   const wasEmbedded = Boolean(widgetKey);
   widgetKey = key;
-  const frame = tradingViewFrame('markets', supported, 'TradingView watchlist quotes');
-  get('market-panel').hidden = !frame;
-  widget.replaceChildren(...(frame ? [frame, tradingViewCredit()] : []));
-  if (wasEmbedded !== Boolean(frame)) tools.open = !frame;
-  summary.hidden = endpoint || !frame;
+  const frame = tradingViewFrame('markets', [...supported.values()], 'TradingView watchlist quotes');
+  const alternateRows = [...alternatives.values()].map(({ instrument, alternate }) => {
+    const row = node('li', null, 'alternate-quote');
+    const header = node('button', null, 'alternate-heading');
+    header.type = 'button';
+    header.append(node('strong', instrument.name), node('small', alternateQuoteLabel(alternate)));
+    header.addEventListener('click', () => openQuote(instrument));
+    row.append(header, tradingViewFrame('quote', [alternate], instrument.name + ' · ' + alternateQuoteLabel(alternate)));
+    return row;
+  });
+
+  get('market-panel').hidden = !hasQuotes;
+  widget.replaceChildren(...(frame ? [frame] : []));
+  get('alternate-quotes').hidden = !alternateRows.length;
+  get('alternate-rows').replaceChildren(...alternateRows);
+  get('market-credit').replaceChildren(...(hasQuotes ? [tradingViewCredit()] : []));
+  if (wasEmbedded !== hasQuotes) tools.open = !hasQuotes;
+  summary.hidden = endpoint || !hasQuotes;
 }
 
 function renderBrowse() {
@@ -295,6 +323,8 @@ function renderQuote() {
   if (!selected) return;
   const instrument = selected;
   const quote = quotes.get(instrument.id);
+  const alternate = !endpoint ? alternativeQuoteFor(instrument) : null;
+  const display = alternate ?? instrument;
   get('quote-title').textContent = instrument.name;
   const content = get('quote-content');
   content.replaceChildren(node('p', instrument.symbol + ' · ' + instrument.venue + ' · ' + instrument.kind, 'identity'));
@@ -305,21 +335,25 @@ function renderQuote() {
       node('span', formatChange(quote.changePercent) + ' ' + changeBasis(instrument)),
       node('small', quoteStatus(quote)));
     content.append(price);
-  } else if (!endpoint && instrument.widget && online) {
-    content.append(tradingViewFrame('quote', [instrument], instrument.name + ' quote from TradingView'), tradingViewCredit());
+  } else if (!endpoint && display.widget && online) {
+    if (alternate) {
+      content.append(node('p', alternateQuoteLabel(alternate), 'quote-label'));
+    }
+    content.append(tradingViewFrame('quote', [display], display.name + ' quote from TradingView'),
+      tradingViewCredit());
   } else {
-    content.append(node('p', online ? 'Quote unavailable here. Open the provider’s quote page below.'
+    content.append(node('p', online ? 'View this instrument’s price on TradingView.'
       : 'No saved quote for this instrument.', 'empty'));
   }
 
   const facts = node('dl', null, 'detail-facts');
-  addFact(facts, 'Price unit', instrument.unit);
+  addFact(facts, 'Price unit', alternate?.venue === 'FOREX.com' ? null : instrument.unit);
   if (quote) {
     addFact(facts, 'As of', formatTime(quote.asOf));
     addFact(facts, 'Source', quote.provider);
     addFact(facts, 'Feed', quote.delayMinutes ? quote.delayMinutes + ' min delayed' : feedLabels[quote.feed]);
     addFact(facts, 'Market session', quote.session === 'continuous' ? '24/7' : quote.session);
-  } else if (!endpoint) {
+  } else if (!endpoint && instrument.widget) {
     addFact(facts, 'Quote access', 'TradingView · ' + widgetCoverage(instrument));
   }
 
@@ -328,7 +362,9 @@ function renderQuote() {
   toggle.type = 'button';
   toggle.id = 'detail-watch-toggle';
   toggle.addEventListener('click', () => toggleWatch(instrument));
-  const link = node('a', 'Open on TradingView ↗', 'external');
+  const linkLabel = alternate?.venue === 'BSE' ? 'View NSE quote ↗'
+    : alternate ? 'View official index quote ↗' : 'View on TradingView ↗';
+  const link = node('a', linkLabel, 'external');
   link.href = symbolUrl(instrument);
   link.target = '_blank';
   link.rel = 'noopener noreferrer';
