@@ -30,14 +30,14 @@ self.addEventListener('fetch', event => {
   if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
 
   const path = url.pathname.slice(scope.pathname.length);
-  if (event.request.mode === 'navigate' && path === 'beta') {
-    const canonical = new URL('beta/', scope);
+  if (event.request.mode === 'navigate' && (path === 'beta' || path === 'screener')) {
+    const canonical = new URL(path + '/', scope);
     canonical.search = url.search;
     event.respondWith(Response.redirect(canonical, 302));
     return;
   }
 
-  const asset = path === '' ? 'index.html' : path === 'beta/' ? 'beta/index.html' : path;
+  const asset = path === '' || path.endsWith('/') ? path + 'index.html' : path;
   if (!assets.has(asset)) return;
 
   event.respondWith((async () => {

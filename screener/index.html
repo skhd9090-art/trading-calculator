@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Watch equities, indices, crypto, gold and crude in PositionLab">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PositionLab">
+  <meta name="positionlab-quote-api" content="">
+  <link rel="manifest" href="../manifest.json">
+  <link rel="apple-touch-icon" href="../icon-192.png">
+  <link rel="stylesheet" href="../pwa.css">
+  <link rel="stylesheet" href="./screener.css">
+  <title>Screener | PositionLab</title>
+</head>
+<body data-pwa-view="screener">
+  <main class="screener">
+    <header class="screen-header">
+      <div><span class="brand">PositionLab</span><h1>Screener</h1></div>
+      <button class="primary" type="button" id="open-browse">+ Add instruments</button>
+    </header>
+
+    <section class="watch-panel" aria-label="Watchlist">
+      <div class="watch-controls">
+        <div>
+          <label for="watchlist">Watchlist</label>
+          <select id="watchlist">
+            <option value="personal">My watchlist</option>
+            <option value="benchmarks">Market benchmarks</option>
+          </select>
+        </div>
+        <div>
+          <label for="market">Market</label>
+          <select id="market">
+            <option value="all">All markets</option>
+            <option value="india">India</option>
+            <option value="us">United States</option>
+            <option value="indices">Indices</option>
+            <option value="crypto">Crypto</option>
+            <option value="commodities">Commodities</option>
+          </select>
+        </div>
+        <div>
+          <label for="sort">Sort</label>
+          <select id="sort">
+            <option value="watchlist">Watchlist order</option>
+            <option value="name">Name A–Z</option>
+            <option value="gainers" data-direct-quotes hidden disabled>Top gainers</option>
+            <option value="decliners" data-direct-quotes hidden disabled>Top decliners</option>
+          </select>
+        </div>
+      </div>
+      <div class="status-row">
+        <p id="quote-status" role="status"></p>
+        <button class="secondary compact" type="button" id="refresh-quotes" hidden>Refresh</button>
+      </div>
+      <section class="market-panel" id="market-panel" aria-labelledby="market-heading" hidden>
+        <header>
+          <div><h2 id="market-heading">Market quotes</h2><p>Availability and delays vary by exchange.</p></div>
+        </header>
+        <div id="market-widget"></div>
+      </section>
+      <div class="table-heading" aria-hidden="true">
+        <span>Instrument</span><span data-native-price>Price</span><span data-native-price>Change</span>
+      </div>
+      <ul class="watch-rows" id="watch-rows"></ul>
+      <p class="empty" id="watch-empty" hidden></p>
+    </section>
+  </main>
+
+  <dialog class="screener-dialog" id="browse" aria-labelledby="browse-title">
+    <header class="dialog-header">
+      <div><p id="add-to-list" class="brand"></p><h2 id="browse-title">Find instruments</h2></div>
+      <form method="dialog"><button class="secondary" type="submit">Done</button></form>
+    </header>
+    <div class="browse-controls">
+      <div>
+        <label for="instrument-search">Search</label>
+        <input type="search" id="instrument-search" placeholder="Name, ticker, or exchange" autocomplete="off" autofocus>
+      </div>
+      <div>
+        <label for="browse-market">Market</label>
+        <select id="browse-market">
+          <option value="all">All markets</option>
+          <option value="india">India</option>
+          <option value="us">United States</option>
+          <option value="indices">Indices</option>
+          <option value="crypto">Crypto</option>
+          <option value="commodities">Commodities</option>
+        </select>
+      </div>
+    </div>
+    <p class="result-summary" id="browse-summary" role="status"></p>
+    <ul class="browse-rows" id="browse-rows"></ul>
+    <p class="feedback" id="browse-feedback" role="status"></p>
+  </dialog>
+
+  <dialog class="screener-dialog" id="quote-detail" aria-labelledby="quote-title">
+    <header class="dialog-header">
+      <div><p class="brand">Quote details</p><h2 id="quote-title"></h2></div>
+      <form method="dialog"><button class="secondary" type="submit">Done</button></form>
+    </header>
+    <div id="quote-content"></div>
+  </dialog>
+
+  <script type="module" src="./screener.js"></script>
+</body>
+</html>

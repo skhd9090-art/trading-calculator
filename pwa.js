@@ -1,5 +1,10 @@
 const LAUNCH_KEY = 'positionlab_launch_screen';
 const LAST_SCREEN_KEY = 'positionlab_last_screen';
+const routes = {
+  calculator: '?view=calculator',
+  positionlab: 'beta/',
+  screener: 'screener/'
+};
 
 function readPreference(key) {
   try {
@@ -20,21 +25,19 @@ function writePreference(key, value) {
 
 function launchPreference() {
   const preference = readPreference(LAUNCH_KEY);
-  return ['calculator', 'positionlab', 'last'].includes(preference) ? preference : 'calculator';
+  return preference === 'last' || Object.hasOwn(routes, preference) ? preference : 'calculator';
 }
 
 export function initializePwa() {
   const screen = document.body.dataset.pwaView;
   const page = new URL(location.href);
-  const base = new URL(screen === 'positionlab' ? '../' : './', page);
-  const calculator = new URL('?view=calculator', base);
-  const positionLab = new URL('beta/', base);
+  const base = new URL(screen === 'calculator' ? './' : '../', page);
 
   if (screen === 'calculator' && page.pathname === base.pathname && !page.searchParams.has('view')) {
     const preference = launchPreference();
-    if (preference === 'positionlab' ||
-        (preference === 'last' && readPreference(LAST_SCREEN_KEY) === 'positionlab')) {
-      location.replace(positionLab);
+    const destination = preference === 'last' ? readPreference(LAST_SCREEN_KEY) : preference;
+    if (destination !== 'calculator' && Object.hasOwn(routes, destination)) {
+      location.replace(new URL(routes[destination], base));
       return;
     }
   }
@@ -53,6 +56,7 @@ export function initializePwa() {
     <nav class="pwa-nav" aria-label="App navigation">
       <a data-pwa-screen="calculator">Calculator</a>
       <a data-pwa-screen="positionlab">PositionLab</a>
+      <a data-pwa-screen="screener">Screener</a>
       <button type="button" data-pwa-settings>Settings</button>
     </nav>
     <dialog class="pwa-settings" aria-labelledby="pwa-settings-title">
@@ -61,6 +65,7 @@ export function initializePwa() {
       <select id="pwa-launch-screen">
         <option value="calculator">Calculator</option>
         <option value="positionlab">PositionLab</option>
+        <option value="screener">Screener</option>
         <option value="last">Last used</option>
       </select>
       <p class="pwa-preference-status" role="status" hidden></p>
@@ -73,9 +78,9 @@ export function initializePwa() {
     </dialog>
   `);
 
-  for (const [destination, href] of [['calculator', calculator], ['positionlab', positionLab]]) {
+  for (const [destination, path] of Object.entries(routes)) {
     const link = document.querySelector(`[data-pwa-screen="${destination}"]`);
-    link.href = href.href;
+    link.href = new URL(path, base).href;
     if (destination === screen) link.setAttribute('aria-current', 'page');
     link.addEventListener('click', event => {
       if (!event.defaultPrevented && event.button === 0 &&
@@ -174,7 +179,7 @@ async function setupOffline(status, base) {
     };
     navigator.serviceWorker.addEventListener('message', event => {
       if (event.source?.scriptURL === new URL('sw.js', base).href && event.data === 'positionlab:offline-ready') {
-        status.textContent = 'Both calculators are ready to use offline.';
+        status.textContent = 'Calculators and watchlists are ready to use offline.';
       }
     });
     navigator.serviceWorker.addEventListener('controllerchange', checkOffline);

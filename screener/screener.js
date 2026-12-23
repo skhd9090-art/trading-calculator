@@ -1,0 +1,404 @@
+import { initializePwa } from '../pwa.js';
+import { instrumentsById, matchesMarket, searchInstruments, symbolUrl } from './instruments.js';
+import {
+  feedLabels, loadQuotes, loadWatchlists, MAX_WATCHLIST_SIZE, mergeQuotes, saveQuotes,
+  saveWatchlists, statusForQuote
+} from './quotes.js';
+import { tradingViewCredit, tradingViewFrame } from './widgets.js';
+
+initializePwa();
+
+const get = id => document.getElementById(id);
+const storage = {
+  getItem: key => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value)
+};
+const endpoint = document.querySelector('meta[name="positionlab-quote-api"]').content;
+const watchlists = loadWatchlists(storage);
+const quotes = endpoint ? loadQuotes(storage) : new Map();
+const watchlist = get('watchlist');
+const market = get('market');
+const sort = get('sort');
+const status = get('quote-status');
+const refreshButton = get('refresh-quotes');
+const rows = get('watch-rows');
+const empty = get('watch-empty');
+const widget = get('market-widget');
+const browse = get('browse');
+const search = get('instrument-search');
+const browseMarket = get('browse-market');
+const feedback = get('browse-feedback');
+const detail = get('quote-detail');
+const formats = new Map();
+
+let visibleInstruments = [];
+let widgetKey = '';
+let selected = null;
+let refreshed = new Set();
+let activeRequest = null;
+let feedUnavailable = false;
+let storageError = false;
+let online = navigator.onLine !== false;
+
+watchlist.value = watchlists.active;
+if (endpoint) {
+  for (const option of sort.querySelectorAll('[data-direct-quotes]')) {
+    option.disabled = false;
+    option.hidden = false;
+  }
+  refreshButton.hidden = false;
+} else {
+  for (const option of sort.querySelectorAll('[data-direct-quotes]')) option.remove();
+  for (const heading of document.querySelectorAll('[data-native-price]')) heading.hidden = true;
+}
+
+function node(tag, value, className) {
+  const element = document.createElement(tag);
+  if (value != null) element.textContent = value;
+  if (className) element.className = className;
+  return element;
+}
+
+function listItems() {
+  return watchlists.lists[watchlists.active];
+}
+
+function listName() {
+  return watchlist.selectedOptions[0].textContent;
+}
+
+function persist() {
+  storageError = !saveWatchlists(storage, watchlists);
+}
+
+function formatPrice(instrument, quote) {
+  const isIndex = instrument.kind === 'Index';
+  const formatKey = isIndex ? 'index' : quote.currency;
+  if (!formats.has(formatKey)) {
+    formats.set(formatKey, new Intl.NumberFormat('en', {
+      style: isIndex ? 'decimal' : 'currency',
+      ...(isIndex ? {} : { currency: quote.currency }),
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 4
+    }));
+  }
+  return formats.get(formatKey).format(quote.price);
+}
+
+function formatChange(value) {
+  return value == null ? '—' : (value > 0 ? '+' : '') + value.toFixed(2) + '%';
+}
+
+function formatTime(value) {
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short'
+  }).format(new Date(value));
+}
+
+function quoteStatus(quote) {
+  return statusForQuote(quote, !online, !refreshed.has(quote.id));
+}
+
+function changeBasis(instrument) {
+  if (instrument.kind === 'Crypto') return '24h';
+  if (instrument.kind === 'Continuous futures') return 'vs settlement';
+  return 'vs close';
+}
+
+function renderStatus() {
+  let message = 'Quotes by TradingView. Delay and availability vary by instrument.';
+  if (!online) {
+    message = endpoint ? 'Offline · showing saved quotes where available.'
+      : 'Offline · your watchlist is available. Market quotes need internet.';
+  } else if (endpoint) {
+    if (activeRequest) message = 'Refreshing quotes…';
+    else if (feedUnavailable) message = 'Quote feed unavailable. Showing saved quotes where available.';
+    else message = 'Quote source and freshness are shown per instrument.';
+  }
+
+  status.textContent = storageError ? message + ' Changes could not be saved on this device.' : message;
+  refreshButton.disabled = !online || Boolean(activeRequest) || !visibleInstruments.length;
+}
+
+function updateVisibleInstruments() {
+  visibleInstruments = listItems().map(id => instrumentsById.get(id))
+    .filter(instrument => matchesMarket(instrument, market.value));
+
+  if (sort.value === 'name') {
+    visibleInstruments.sort((left, right) => left.name.localeCompare(right.name));
+  } else if (sort.value === 'gainers' || sort.value === 'decliners') {
+    const order = sort.value === 'gainers' ? 1 : -1;
+    visibleInstruments.sort((left, right) => {
+      const a = quotes.get(left.id)?.changePercent;
+      const b = quotes.get(right.id)?.changePercent;
+      if (a == null || b == null) return Number(a == null) - Number(b == null);
+      return (b - a) * order;
+    });
+  }
+}
+
+function widgetCoverage(instrument) {
+  if (instrument.widget === 'reference') return 'Reference widget';
+  return instrument.widget ? feedLabels[instrument.widget] + ' widget' : 'Provider link';
+}
+
+function renderWatchlist() {
+  updateVisibleInstruments();
+  const focusId = document.activeElement?.dataset.watchId;
+
+  rows.replaceChildren(...visibleInstruments.map(instrument => {
+    const quote = quotes.get(instrument.id);
+    const row = node('li');
+    const button = node('button', null, 'watch-row' + (endpoint ? ' has-prices' : ''));
+    button.type = 'button';
+    button.dataset.watchId = instrument.id;
+    button.addEventListener('click', () => openQuote(instrument));
+
+    const label = node('span', null, 'instrument');
+    label.append(node('strong', instrument.name),
+      node('small', instrument.symbol + ' · ' + instrument.venue + ' · ' + instrument.kind));
+    button.append(label);
+
+    if (endpoint) {
+      const price = node('span', null, 'number');
+      price.append(node('strong', quote ? formatPrice(instrument, quote) : '—'),
+        node('small', quote ? quoteStatus(quote) : 'Unavailable'));
+      const change = node('span', null, 'number');
+      const direction = quote?.changePercent > 0 ? 'up' : quote?.changePercent < 0 ? 'down' : '';
+      change.append(node('strong', formatChange(quote?.changePercent), direction),
+        node('small', changeBasis(instrument)));
+      button.append(price, change);
+    } else {
+      button.append(node('span', widgetCoverage(instrument), 'coverage'));
+      button.append(node('span', '›', 'chevron'));
+      button.lastElementChild.setAttribute('aria-hidden', 'true');
+    }
+
+    row.append(button);
+    return row;
+  }));
+
+  if (focusId) rows.querySelectorAll('[data-watch-id]').forEach(button => {
+    if (button.dataset.watchId === focusId) button.focus({ preventScroll: true });
+  });
+
+  empty.hidden = Boolean(visibleInstruments.length);
+  empty.textContent = listItems().length
+    ? 'No instruments in this market on your watchlist.'
+    : 'Your watchlist is empty. Add an instrument to get started.';
+
+  renderStatus();
+  renderWidget();
+}
+
+function renderWidget() {
+  const supported = !endpoint && online ? visibleInstruments.filter(instrument => instrument.widget) : [];
+  const key = supported.map(instrument => instrument.id).join(',');
+  if (key === widgetKey) return;
+  widgetKey = key;
+  const frame = tradingViewFrame('markets', supported, 'TradingView watchlist quotes');
+  get('market-panel').hidden = !frame;
+  widget.replaceChildren(...(frame ? [frame, tradingViewCredit()] : []));
+}
+
+function renderBrowse() {
+  const matches = searchInstruments(search.value, browseMarket.value);
+  const focusedId = document.activeElement?.dataset.toggleId;
+  get('browse-summary').textContent = matches.length + (matches.length === 1 ? ' instrument' : ' instruments');
+  get('add-to-list').textContent = listName();
+
+  get('browse-rows').replaceChildren(...matches.map(instrument => {
+    const saved = listItems().includes(instrument.id);
+    const row = node('li', null, 'browse-row');
+    const label = node('div', null, 'instrument');
+    label.append(node('strong', instrument.name),
+      node('small', instrument.symbol + ' · ' + instrument.venue + ' · ' + instrument.kind));
+    const toggle = node('button', saved ? '✓ Added' : '+ Add', 'secondary');
+    toggle.type = 'button';
+    toggle.dataset.toggleId = instrument.id;
+    toggle.setAttribute('aria-pressed', String(saved));
+    toggle.setAttribute('aria-label', (saved ? 'Remove ' : 'Add ') + instrument.name + ' (' + instrument.venue + ')');
+    toggle.addEventListener('click', () => toggleWatch(instrument));
+    row.append(label, toggle);
+    return row;
+  }));
+
+  if (focusedId) get('browse-rows').querySelectorAll('[data-toggle-id]').forEach(button => {
+    if (button.dataset.toggleId === focusedId) button.focus({ preventScroll: true });
+  });
+
+  if (!matches.length) {
+    get('browse-rows').append(node('li', 'No matches. Try a company name, ticker, or exchange.', 'empty'));
+  }
+}
+
+function toggleWatch(instrument) {
+  const items = listItems();
+  const index = items.indexOf(instrument.id);
+  if (index >= 0) items.splice(index, 1);
+  else if (items.length < MAX_WATCHLIST_SIZE) items.push(instrument.id);
+  else {
+    feedback.textContent = 'This watchlist is full. Remove an instrument before adding another.';
+    if (detail.open) get('detail-feedback').textContent = feedback.textContent;
+    return;
+  }
+  persist();
+  const message = instrument.name + (index >= 0 ? ' removed from ' : ' added to ') + listName() + '.';
+  feedback.textContent = message;
+  const focusAction = document.activeElement?.id === 'detail-watch-toggle';
+  renderWatchlist();
+  if (browse.open) renderBrowse();
+  if (detail.open) {
+    renderQuote();
+    get('detail-feedback').textContent = message;
+    if (focusAction) get('detail-watch-toggle').focus({ preventScroll: true });
+  }
+  if (endpoint && index < 0) updateQuotes();
+}
+
+function openQuote(instrument) {
+  selected = instrument;
+  renderQuote();
+  detail.showModal();
+}
+
+function addFact(facts, label, value) {
+  if (!value) return;
+  const row = node('div');
+  row.append(node('dt', label), node('dd', value));
+  facts.append(row);
+}
+
+function renderQuote() {
+  if (!selected) return;
+  const instrument = selected;
+  const quote = quotes.get(instrument.id);
+  get('quote-title').textContent = instrument.name;
+  const content = get('quote-content');
+  content.replaceChildren(node('p', instrument.symbol + ' · ' + instrument.venue + ' · ' + instrument.kind, 'identity'));
+
+  if (quote) {
+    const price = node('div', null, 'detail-price');
+    price.append(node('strong', formatPrice(instrument, quote)),
+      node('span', formatChange(quote.changePercent) + ' ' + changeBasis(instrument)),
+      node('small', quoteStatus(quote)));
+    content.append(price);
+  } else if (!endpoint && instrument.widget && online) {
+    content.append(tradingViewFrame('quote', [instrument], instrument.name + ' quote from TradingView'), tradingViewCredit());
+  } else {
+    content.append(node('p', online ? 'Quote unavailable here. Open the provider’s quote page below.'
+      : 'No saved quote for this instrument.', 'empty'));
+  }
+
+  const facts = node('dl', null, 'detail-facts');
+  addFact(facts, 'Price unit', instrument.unit);
+  if (quote) {
+    addFact(facts, 'As of', formatTime(quote.asOf));
+    addFact(facts, 'Source', quote.provider);
+    addFact(facts, 'Feed', quote.delayMinutes ? quote.delayMinutes + ' min delayed' : feedLabels[quote.feed]);
+    addFact(facts, 'Market session', quote.session === 'continuous' ? '24/7' : quote.session);
+  } else if (!endpoint) {
+    addFact(facts, 'Quote access', 'TradingView · ' + widgetCoverage(instrument));
+  }
+
+  const actions = node('div', null, 'detail-actions');
+  const toggle = node('button', listItems().includes(instrument.id) ? 'Remove from watchlist' : '+ Add to watchlist', 'secondary');
+  toggle.type = 'button';
+  toggle.id = 'detail-watch-toggle';
+  toggle.addEventListener('click', () => toggleWatch(instrument));
+  const link = node('a', 'Open on TradingView ↗', 'external');
+  link.href = symbolUrl(instrument);
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  actions.append(toggle, link);
+  const detailFeedback = node('p', null, 'feedback');
+  detailFeedback.id = 'detail-feedback';
+  detailFeedback.setAttribute('role', 'status');
+  content.append(facts, actions, detailFeedback);
+}
+
+async function updateQuotes() {
+  const requested = new Set(visibleInstruments.map(instrument => instrument.id));
+  activeRequest?.abort();
+  activeRequest = null;
+  if (!endpoint || !online || !requested.size) {
+    renderStatus();
+    return;
+  }
+
+  const request = new AbortController();
+  activeRequest = request;
+  renderStatus();
+  const timeout = setTimeout(() => request.abort(), 8_000);
+  try {
+    const url = new URL(endpoint);
+    url.searchParams.set('symbols', [...requested].join(','));
+    const response = await fetch(url, {
+      signal: request.signal,
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      cache: 'no-store'
+    });
+    if (!response.ok) throw new Error('Quote feed unavailable');
+    const payload = await response.json();
+    if (!Array.isArray(payload.quotes)) throw new Error('Unexpected quote response');
+    if (activeRequest !== request) return;
+
+    refreshed = mergeQuotes(quotes, payload.quotes, requested);
+    feedUnavailable = refreshed.size === 0;
+    saveQuotes(storage, quotes);
+  } catch {
+    if (activeRequest === request) {
+      refreshed.clear();
+      feedUnavailable = true;
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (activeRequest === request) {
+      activeRequest = null;
+      renderWatchlist();
+      if (detail.open) renderQuote();
+    }
+  }
+}
+
+function switchMarket() {
+  renderWatchlist();
+  if (endpoint) updateQuotes();
+}
+
+get('open-browse').addEventListener('click', () => {
+  search.value = '';
+  browseMarket.value = market.value;
+  feedback.textContent = '';
+  renderBrowse();
+  browse.showModal();
+});
+
+watchlist.addEventListener('change', () => {
+  watchlists.active = watchlist.value;
+  persist();
+  switchMarket();
+});
+market.addEventListener('change', switchMarket);
+sort.addEventListener('change', renderWatchlist);
+search.addEventListener('input', renderBrowse);
+browseMarket.addEventListener('change', renderBrowse);
+refreshButton.addEventListener('click', updateQuotes);
+detail.addEventListener('close', () => { selected = null; });
+
+function connectionChanged() {
+  online = navigator.onLine !== false;
+  refreshed.clear();
+  switchMarket();
+  if (detail.open) renderQuote();
+}
+
+window.addEventListener('online', connectionChanged);
+window.addEventListener('offline', connectionChanged);
+
+renderWatchlist();
+if (endpoint) {
+  updateQuotes();
+  setInterval(() => { if (!document.hidden && online && !activeRequest) updateQuotes(); }, 60_000);
+}

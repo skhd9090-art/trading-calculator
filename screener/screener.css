@@ -1,0 +1,120 @@
+:root {
+  color: #13213a;
+  background: #f6f8fc;
+  font: 14px/1.45 system-ui, -apple-system, sans-serif;
+  --screen-border: #dce5f0;
+  --screen-muted: #4f6079;
+  --screen-blue: #1d50c3;
+  --screen-surface: #fff;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, p, dl, dd { margin: 0; }
+button, select, input { font: inherit; color: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .6; }
+[hidden] { display: none !important; }
+
+.screener { width: min(100%, 820px); padding: 20px 16px 28px; margin-inline: auto; }
+.screen-header, .dialog-header, .status-row, .detail-actions {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+}
+.screen-header { margin-bottom: 15px; }
+.brand { display: block; color: var(--screen-blue); font-size: 12px; font-weight: 750; }
+.screen-header h1 { font-size: 30px; line-height: 1.1; letter-spacing: -.05em; }
+.dialog-header h2 { font-size: 23px; line-height: 1.2; letter-spacing: -.03em; }
+.market-panel h2 { font-size: 17px; letter-spacing: -.02em; }
+.primary, .secondary {
+  min-height: 42px; border: 1px solid var(--screen-border); border-radius: 9px;
+  padding: 0 11px; background: white; font-size: 13px; font-weight: 720;
+}
+.primary { background: #245be0; color: white; border-color: #245be0; }
+.secondary { color: var(--screen-blue); }
+.secondary[aria-pressed="true"] { background: #e9f0ff; border-color: #d6e4ff; }
+.secondary.compact { min-height: 38px; }
+:where(.screener, .screener-dialog) :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+
+.watch-panel, .market-panel {
+  border: 1px solid var(--screen-border); border-radius: 15px; background: var(--screen-surface);
+}
+.watch-panel { padding: 12px 13px 8px; }
+.market-panel { margin: 5px 0 13px; overflow: hidden; }
+.market-panel header { padding: 11px 13px; border-bottom: 1px solid var(--screen-border); }
+.market-panel p, .identity { color: var(--screen-muted); font-size: 12px; }
+.watch-controls, .browse-controls { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
+.browse-controls { grid-template-columns: minmax(0,1.45fr) minmax(0,1fr); margin-top: 14px; }
+:where(.watch-controls, .browse-controls) label { display: block; min-width: 0; color: var(--screen-muted); font-size: 11px; font-weight: 680; }
+:where(.watch-controls, .browse-controls) :is(select, input) {
+  display: block; width: 100%; min-width: 0; min-height: 43px; margin-top: 4px;
+  border: 1px solid var(--screen-border); border-radius: 8px; padding: 0 6px;
+  background: #f6f8fc; color: #13213a; font-size: 13px;
+}
+.browse-controls input { font-size: 16px; }
+.browse-controls input::placeholder { font-size: 12px; color: var(--screen-muted); }
+.status-row { padding: 9px 0 6px; }
+.status-row p, .result-summary, .empty, .feedback { color: var(--screen-muted); font-size: 12px; }
+.result-summary { margin: 10px 0 4px; }
+.empty { padding: 12px 0; }
+.feedback { margin-top: 8px; }
+.feedback:empty { display: none; }
+
+.table-heading, .watch-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 8px; }
+.table-heading:has([data-native-price]:not([hidden])), .watch-row.has-prices {
+  grid-template-columns: minmax(0,1fr) minmax(0,.7fr) minmax(0,.59fr);
+}
+.table-heading { font-size: 11px; color: var(--screen-muted); font-weight: 680; padding: 3px 0 6px; }
+.table-heading span:not(:first-child), .number { text-align: right; }
+.watch-rows, .browse-rows { list-style: none; margin: 0; padding: 0; }
+.watch-row, .browse-row {
+  width: 100%; min-height: 49px; border: 0; border-top: 1px solid var(--screen-border);
+  background: transparent; text-align: left; padding: 7px 0;
+}
+.watch-row:hover { background: #f8faff; }
+.instrument { min-width: 0; overflow-wrap: anywhere; }
+.instrument strong, .instrument small, .number strong, .number small { display: block; }
+.instrument strong, .number strong { font-size: 13px; font-weight: 730; }
+.instrument small, .number small { font-size: 11px; color: var(--screen-muted); }
+.number { font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
+.up { color: #087144; }
+.down { color: #b53147; }
+.coverage { font-size: 11px; color: var(--screen-muted); text-align: right; }
+.chevron { color: var(--screen-blue); font-size: 19px; }
+
+.screener-dialog {
+  width: min(460px, calc(100% - 24px)); max-height: calc(100dvh - 24px); margin: auto;
+  border: 1px solid var(--screen-border); border-radius: 16px;
+  background: var(--screen-surface); color: #13213a; padding: 15px;
+}
+.screener-dialog::backdrop { background: rgb(15 23 42 / 48%); }
+.browse-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; align-items: center; }
+.browse-row .secondary { min-width: 72px; }
+.provider-frame { width: 100%; display: block; border: 0; }
+.provider-credit {
+  display: block; padding: 4px 8px; text-align: right; color: var(--screen-blue);
+  font-size: 11px; text-decoration: none;
+}
+.identity { margin: 7px 0 10px; }
+.detail-price { padding: 12px; margin-bottom: 8px; border-radius: 10px; background: #edf3ff; }
+.detail-price strong { display: block; font-size: 28px; font-weight: 760; }
+.detail-price span, .detail-price small { display: block; }
+.detail-price small { color: var(--screen-muted); }
+.detail-facts > div {
+  display: grid; grid-template-columns: minmax(0,.75fr) minmax(0,1.25fr);
+  gap: 8px; padding: 8px 0; border-top: 1px solid var(--screen-border); font-size: 12px;
+}
+.detail-facts dt { color: var(--screen-muted); }
+.detail-facts dd { text-align: right; font-weight: 670; overflow-wrap: anywhere; }
+.detail-actions { flex-wrap: wrap; margin-top: 10px; }
+.external { color: var(--screen-blue); font-weight: 710; }
+
+@media (max-width: 400px) {
+  .screener { padding-inline: 10px; }
+  .watch-panel { padding-inline: 10px; }
+  .watch-controls { gap: 5px; }
+  .watch-controls select { font-size: 12px; }
+}
+@media (pointer: coarse) {
+  :where(.screener, .screener-dialog) :is(button,select) { min-height: 44px; }
+}
